@@ -1,0 +1,148 @@
+import { useEffect, useMemo, useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
+import * as THREE from 'three';
+import { FIELD } from '../lib/world.js';
+import { PALETTE, sunDir } from '../lib/palette.js';
+import { store } from '../store.js';
+
+const vertexShader = /* glsl */`
+  varying vec3 vWorld;
+  #include <fog_pars_vertex>
+  void main(){
+    vec4 w = modelMatrix * vec4(position, 1.0);
+    vWorld = w.xyz;
+    vec4 mvPosition = viewMatrix * w;
+    gl_Position = projectionMatrix * mvPosition;
+    #include <fog_vertex>
+  }`;
+
+const fragmentShader = /* glsl */`
+  uniform float uTime;
+  uniform vec3 uSunDir, uZenith, uMid, uHorizon, uSun, uMud;
+  varying vec3 vWorld;
+  #include <fog_pars_fragment>
+  float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float n(vec2 p){
+    vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+    return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y);
+  }
+  float wave(vec2 p){
+    return n(p*1.3 + vec2(uTime*0.4, uTime*0.25)) + n(p*2.7 - vec2(uTime*0.3, -uTime*0.5))*0.5;
+  }
+  void main(){
+    vec2 p = vWorld.xz;
+    float e = 0.15;
+    float a = wave(p);
+    vec3 N = normalize(vec3((a - wave(p + vec2(e, 0.0))) * 0.35, 1.0, (a - wave(p + vec2(0.0, e))) * 0.35));
+    vec3 V = normalize(cameraPosition - vWorld);
+    vec3 R = reflect(-V, N);
+    float fres = pow(1.0 - max(dot(N, V), 0.0), 4.0);
+    vec3 sky = mix(uHorizon, uMid, smoothstep(0.0, 0.18, R.y));
+    sky = mix(sky, uZenith, smoothstep(0.12, 0.7, R.y));
+    vec3 col = mix(uMud, sky * vec3(1.0, 0.95, 0.85), 0.18 + fres * 0.55);
+    col += uSun * pow(max(dot(R, uSunDir), 0.0), 220.0) * 3.0;   // 太阳碎光
+    gl_FragColor = vec4(col, 0.9);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    #include <fog_fragment>
+  }`;
+
+export function Water() {
+  const material = useMemo(() => new THREE.ShaderMaterial({
+    transparent: true,
+    fog: true,
+    depthWrite: false,
+    vertexShader,
+    fragmentShader,
+    uniforms: THREE.UniformsUtils.merge([
+      THREE.UniformsLib.fog,
+      {
+        uTime: { value: 0 },
+        uSunDir: { value: sunDir },
+        uZenith: { value: PALETTE.zenith },
+        uMid: { value: PALETTE.skyMid },
+        uHorizon: { value: PALETTE.horizon },
+        uSun: { value: PALETTE.sun },
+        uMud: { value: new THREE.Color('#3b4a22') },
+      },
+    ]),
+  }), []);
+
+  useFrame(({ clock }) => { material.uniforms.uTime.value = clock.elapsedTime; });
+
+  const size = FIELD.half * 2 + 2;
+  return (
+    <mesh position-y={FIELD.water} rotation-x={-Math.PI / 2} material={material}>
+      <planeGeometry args={[size, size]} />
+    </mesh>
+  );
+}
+
+// 涟漪 + 水花对象池：角色在水里走、跳时调用 store.spawnRipple(x, z, splash)
+export function Ripples({ pool = 24, drops = 90 }) {
+  const refs = useRef([]);
+  const life = useRef(new Float32Array(pool));
+  const next = useRef(0);
+  const dropRefs = useRef([]);
+  const dropState = useRef(Array.from({ length: drops }, () => ({ v: new THREE.Vector3(), alive: false })));
+  const nextDrop = useRef(0);
+  const geometry = useMemo(() => {
+    const g = new THREE.RingGeometry(0.85, 1, 40);
+    g.rotateX(-Math.PI / 2);
+    return g;
+  }, []);
+  const dropGeo = useMemo(() => new THREE.SphereGeometry(0.03, 6, 4), []);
+
+  useEffect(() => {
+    store.spawnRipple = (x, z, splash = 1) => {
+      const i = next.current++ % pool;
+      const m = refs.current[i];
+      m.position.set(x, FIELD.water + 0.01, z);
+      m.visible = true;
+      life.current[i] = 1;
+      const n = Math.round(4 * splash);
+      for (let k = 0; k < n; k++) {
+        const j = nextDrop.current++ % drops;
+        const d = dropRefs.current[j], st = dropState.current[j];
+        const a = Math.random() * Math.PI * 2, sp = 0.6 + Math.random() * 1.2;
+        d.position.set(x, FIELD.water + 0.05, z);
+        st.v.set(Math.cos(a) * sp, 1.6 + Math.random() * 1.6 * splash, Math.sin(a) * sp);
+        st.alive = true;
+        d.visible = true;
+      }
+    };
+    return () => { store.spawnRipple = () => {}; };
+  }, [pool, drops]);
+
+  useFrame((_, dt) => {
+    refs.current.forEach((m, i) => {
+      if (!m.visible) return;
+      const l = (life.current[i] -= dt * 0.9);
+      if (l <= 0) { m.visible = false; return; }
+      m.scale.setScalar(0.2 + (1 - l) * 1.4);
+      m.material.opacity = l * 0.55;
+    });
+    dropRefs.current.forEach((d, j) => {
+      const st = dropState.current[j];
+      if (!st.alive) return;
+      st.v.y -= 9.8 * dt;
+      d.position.addScaledVector(st.v, dt);
+      if (d.position.y < FIELD.water) { st.alive = false; d.visible = false; }
+    });
+  });
+
+  return (
+    <>
+      {Array.from({ length: pool }, (_, i) => (
+        <mesh key={i} ref={(el) => (refs.current[i] = el)} geometry={geometry} visible={false}>
+          <meshBasicMaterial color="#fff6e0" transparent opacity={0} depthWrite={false} />
+        </mesh>
+      ))}
+      {Array.from({ length: drops }, (_, i) => (
+        <mesh key={'d' + i} ref={(el) => (dropRefs.current[i] = el)} geometry={dropGeo} visible={false}>
+          <meshBasicMaterial color="#fffaf0" transparent opacity={0.8} />
+        </mesh>
+      ))}
+    </>
+  );
+}
