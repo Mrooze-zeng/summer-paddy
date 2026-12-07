@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { sunDir } from './palette.js';
+import { CLOUD_SHADOW_GLSL } from './cloudShadow.js';
 
 // 稻子和草地共用的叶片着色器：风、阵风稻浪、角色推开、逆光透光
 const vertexShader = /* glsl */`
@@ -16,6 +17,7 @@ const vertexShader = /* glsl */`
   varying float vGust;
   varying float vBack;
   varying float vDepth;
+  varying vec2 vXZ;
   #include <fog_pars_vertex>
   void main(){
     float s = sin(aParams.x), c = cos(aParams.x);
@@ -44,7 +46,7 @@ const vertexShader = /* glsl */`
     vec3 viewDir = normalize(world - cameraPosition);
     vBack = pow(max(dot(viewDir, uSunDir), 0.0), 4.0);
 
-    vT = aT; vHue = aParams.z; vGust = gust;
+    vT = aT; vHue = aParams.z; vGust = gust; vXZ = world.xz;
     vec4 mvPosition = viewMatrix * vec4(world, 1.0);
     vDepth = -mvPosition.z;
     gl_Position = projectionMatrix * mvPosition;
@@ -53,12 +55,15 @@ const vertexShader = /* glsl */`
 
 const fragmentShader = /* glsl */`
   uniform vec3 uBase, uMid, uTip, uSun, uGlow;
+  uniform float uTime;
+  varying vec2 vXZ;
   varying float vT;
   varying float vHue;
   varying float vGust;
   varying float vBack;
   varying float vDepth;
   #include <fog_pars_fragment>
+  ${CLOUD_SHADOW_GLSL}
   void main(){
     vec3 col = mix(uBase, uMid, smoothstep(0.0, 0.55, vT));
     col = mix(col, uTip, smoothstep(0.5, 1.0, vT) * (0.45 + vHue * 0.5));
@@ -66,7 +71,9 @@ const fragmentShader = /* glsl */`
     col += uSun * vGust * vT * 0.22;                     // 稻浪亮色波纹
     col *= mix(0.42, 1.0, smoothstep(0.0, 0.35, vT));    // 根部遮蔽
     // 逆光透光：叶尖发出暖色的光（亮度 > 1，交给辉光处理）
-    float tipGlow = pow(vT, 1.6) * vBack;
+    float shade = cloudShadow(vXZ, uTime);
+    col *= shade;
+    float tipGlow = pow(vT, 1.6) * vBack * smoothstep(0.75, 1.0, shade);
     col += uGlow * tipGlow * (0.6 + vGust * 0.6) * smoothstep(0.5, 6.0, vDepth);
     gl_FragColor = vec4(col, 1.0);
     #include <tonemapping_fragment>

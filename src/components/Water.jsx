@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { FIELD } from '../lib/world.js';
 import { PALETTE, sunDir } from '../lib/palette.js';
 import { store } from '../store.js';
+import { CLOUD_SHADOW_GLSL } from '../lib/cloudShadow.js';
 
 const vertexShader = /* glsl */`
   varying vec3 vWorld;
@@ -21,6 +22,7 @@ const fragmentShader = /* glsl */`
   uniform vec3 uSunDir, uZenith, uMid, uHorizon, uSun, uMud;
   varying vec3 vWorld;
   #include <fog_pars_fragment>
+  ${CLOUD_SHADOW_GLSL}
   float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float n(vec2 p){
     vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
@@ -40,7 +42,9 @@ const fragmentShader = /* glsl */`
     vec3 sky = mix(uHorizon, uMid, smoothstep(0.0, 0.18, R.y));
     sky = mix(sky, uZenith, smoothstep(0.12, 0.7, R.y));
     vec3 col = mix(uMud, sky * vec3(1.0, 0.95, 0.85), 0.18 + fres * 0.55);
-    col += uSun * pow(max(dot(R, uSunDir), 0.0), 220.0) * 3.0;   // 太阳碎光
+    float shade = cloudShadow(vWorld.xz, uTime);
+    col *= mix(1.0, shade, 0.6);
+    col += uSun * pow(max(dot(R, uSunDir), 0.0), 220.0) * 3.0 * smoothstep(0.8, 1.0, shade);   // 太阳碎光（云影里消失）
     gl_FragColor = vec4(col, 0.9);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>

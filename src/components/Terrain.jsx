@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { FIELD, heightAt, dikeFactor, outsideField, fbm, smoothstep } from '../lib/world.js';
 import { mulberry } from '../lib/palette.js';
 import { LAYOUT } from '../lib/layout.js';
+import { withCloudShadow } from '../lib/cloudShadow.js';
 
 function buildTerrainGeometry() {
   const size = 760, seg = 300;
@@ -48,11 +49,8 @@ function buildTerrainGeometry() {
 
 export function Terrain() {
   const geometry = useMemo(buildTerrainGeometry, []);
-  return (
-    <mesh geometry={geometry} receiveShadow>
-      <meshLambertMaterial vertexColors />
-    </mesh>
-  );
+  const material = useMemo(() => withCloudShadow(new THREE.MeshLambertMaterial({ vertexColors: true })), []);
+  return <mesh geometry={geometry} material={material} receiveShadow />;
 }
 
 // 田埂上的小草丛

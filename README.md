@@ -5,6 +5,8 @@
 整体氛围是柔和、偏暖、带一点怀旧感的夏日午后：
 - **光影**：低角度金色阳光、蓝到杏色的渐变天空、逆光时稻叶尖透出暖光、插画式三阶明暗（toon）、烘焙的接触阴影
 - **后期**：柔和辉光、ACES 色调映射、自定义暖色调色（暗部偏暖、高光偏金、轻微褪色）、暗角、细微胶片颗粒
+- **角色**：两节式手臂和腿（肘、膝关节）、头发刘海、眼睛高光、耳朵眉毛、编织纹斗笠和下巴系带、脖子上的毛巾、背后的捕虫网、夹脚拖鞋；toon 明暗 + 暖色轮廓光 + 深棕描边；会眨眼、呼吸、东张西望，斗笠有弹簧滞后，毛巾随步伐摆动，落地会压扁回弹，蹚水时抬膝张臂
+- **云**：团块状积云（噪声扰动、平底、底部透暖色、逆光银边、边缘融进天空）、高空卷云、在田野上缓缓移动的云影
 - **细节**：约 5 万丛稻子 + 6 万丛草地、野花、浮萍、阳光中的花粉飞絮、蝴蝶、蜻蜓、电线上的小鸟、大树下的旧自行车、随风摆动的树冠、蹚水的涟漪和水花全部模型都在代码里程序化生成，**不需要任何外部模型或贴图文件**。
 
 ## 运行
@@ -40,20 +42,21 @@ src/
   styles.css             界面样式
   components/
     Scene.jsx            雾、灯光、组装所有场景组件，创建输入
-    Sky.jsx              <Sky> 渐变天空着色器 + 太阳光晕；<Clouds> 积云
+    Sky.jsx              <Sky> 渐变天空 + 太阳光晕；<Clouds> 积云（合并网格 + 自定义着色）；<Cirrus> 卷云
     Terrain.jsx          <Terrain> 地形（顶点色 + 烘焙接触阴影）；<DikeTufts> 田埂小草（instancedMesh）
     Rice.jsx             <Rice> 稻田、<Meadow> 田边草地（共用 lib/foliage.js 的叶片着色器）
     Details.jsx          野花、浮萍、花粉飞絮、蝴蝶、电线上的小鸟、自行车
     Effects.jsx          后期处理：辉光、色调映射、暖色调色、暗角、颗粒、SMAA
     Water.jsx            <Water> 水面着色器；<Ripples> 涟漪和水花对象池
-    Character.jsx        <Character> 原创角色（JSX 拼装），通过 ref 暴露 animate()
-    Player.jsx           <Player> 移动 / 跳跃 / 碰撞，第三人称相机，阴影相机跟随
+    Character.jsx        <Character> 原创角色（JSX 拼装 + 描边），通过 ref 暴露 animate(dt, state)
+    Player.jsx           <Player> 移动 / 跳跃 / 碰撞，第三人称相机，阴影相机跟随，脚下接触阴影
     Props.jsx            树（树冠随风摆）、稻草人、小屋、电线杆；<Dragonflies> 蜻蜓
   lib/
     world.js             全局参数（稻田尺寸、水位、太阳方向）和地形高度函数 heightAt()
     palette.js           统一配色 PALETTE、太阳方向、可复现随机数
     foliage.js           叶片着色器（风、稻浪、角色推开、逆光透光）和叶丛几何体
-    materials.js         toon 渐变贴图、树冠摆动材质、共享风场时间
+    materials.js         toon 渐变贴图、树冠摆动材质、角色 toon + 轮廓光材质、描边材质、共享风场时间
+    cloudShadow.js       云影 GLSL 函数，注入到地形、稻田、草地、水面
     layout.js            物件摆放数据和碰撞体（<Props> 和 <Player> 共用）
     Input.js             键盘 / 鼠标 / 触屏输入，dispose() 卸载监听
     Ambience.js          Web Audio 合成的风声和蝉鸣

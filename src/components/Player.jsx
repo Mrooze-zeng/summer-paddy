@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { FIELD, heightAt } from '../lib/world.js';
@@ -15,6 +15,18 @@ const LIMIT = 170;
 export function Player({ sunRef }) {
   const hero = useRef();
   const model = useRef();
+  const blob = useRef();
+  const blobTex = useMemo(() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const ctx = c.getContext('2d');
+    const grd = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grd.addColorStop(0, 'rgba(40,25,10,1)');
+    grd.addColorStop(1, 'rgba(40,25,10,0)');
+    ctx.fillStyle = grd;
+    ctx.fillRect(0, 0, 64, 64);
+    return new THREE.CanvasTexture(c);
+  }, []);
   const camera = useThree((s) => s.camera);
   const tmp = useRef({
     camTarget: new THREE.Vector3(0, 1.25, 0),
@@ -82,7 +94,14 @@ export function Player({ sunRef }) {
 
     hero.current.position.copy(p.pos);
     hero.current.rotation.y = p.facing;
-    model.current.animate(dt, speed, !p.grounded, wading);
+    model.current.animate(dt, { speed, airborne: !p.grounded, wading, vy: p.vel.y });
+
+    // 脚下的柔和接触阴影：离地越高越淡越小
+    const groundY = Math.max(g, FIELD.water);
+    const lift = Math.max(0, p.pos.y - g);
+    blob.current.position.set(p.pos.x, groundY + 0.015, p.pos.z);
+    blob.current.scale.setScalar(Math.max(0.4, 1 - lift * 0.35));
+    blob.current.material.opacity = Math.max(0, 0.55 - lift * 0.25);
 
     // ---------- 相机 ----------
     if (!store.started) t.idle += dt * 0.04; // 开场缓慢环绕
@@ -112,8 +131,14 @@ export function Player({ sunRef }) {
   });
 
   return (
-    <group ref={hero}>
-      <Character ref={model} />
-    </group>
+    <>
+      <group ref={hero}>
+        <Character ref={model} />
+      </group>
+      <mesh ref={blob} rotation-x={-Math.PI / 2} renderOrder={1}>
+        <planeGeometry args={[0.9, 0.9]} />
+        <meshBasicMaterial map={blobTex} transparent depthWrite={false} opacity={0.55} />
+      </mesh>
+    </>
   );
 }

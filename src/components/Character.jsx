@@ -1,86 +1,300 @@
-import { forwardRef, useImperativeHandle, useRef } from 'react';
+import { forwardRef, useImperativeHandle, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { TOON_GRADIENT } from '../lib/materials.js';
+import { charToon, OUTLINE } from '../lib/materials.js';
 
-// 原创角色：戴斗笠、穿白背心和蓝短裤的小孩
+// 原创角色：戴斗笠、脖子上搭着毛巾、背着捕虫网的乡下小孩
 const C = {
-  skin: '#f0bf8f',
+  skin: '#f2c094',
+  skinShade: '#e3a77a',
+  hair: '#2e2119',
   shirt: '#f7f3ea',
   shorts: '#3f6fb5',
-  straw: '#e2c27a',
+  shortsHem: '#355f9c',
+  straw: '#e6c47c',
+  strawDark: '#c9a45e',
   band: '#c8483b',
-  eye: '#2b2118',
+  towel: '#fbfaf5',
+  towelStripe: '#5b8fd6',
+  sandal: '#2f4f7a',
+  eye: '#24180f',
+  mouth: '#a8473a',
   cheek: '#f29a8a',
+  netPole: '#b88a4f',
+  net: '#ffffff',
 };
 
-function Part({ children, color, basic, doubleSide, ...props }) {
+// 一个零件：toon 材质 + 可选描边
+function Part({ geo, color, outline = false, rim, side, ...props }) {
+  const mat = charToon(color, { rim, side });
   return (
-    <mesh castShadow {...props}>
-      {children}
-      {basic
-        ? <meshBasicMaterial color={color} />
-        : <meshToonMaterial color={color} gradientMap={TOON_GRADIENT} side={doubleSide ? THREE.DoubleSide : THREE.FrontSide} />}
-    </mesh>
+    <group {...props}>
+      <mesh geometry={geo} material={mat} castShadow />
+      {outline && <mesh geometry={geo} material={OUTLINE} />}
+    </group>
   );
 }
 
-const Limb = forwardRef(function Limb({ position, len, r, color }, ref) {
+// 共享几何体（只创建一次）
+function useGeometries() {
+  return useMemo(() => {
+    const g = {
+      sphere: new THREE.SphereGeometry(1, 24, 18),
+      sphereLow: new THREE.SphereGeometry(1, 10, 8),
+      torso: new THREE.CapsuleGeometry(0.19, 0.24, 8, 18),
+      upperArm: new THREE.CapsuleGeometry(0.058, 0.15, 6, 12),
+      foreArm: new THREE.CapsuleGeometry(0.052, 0.14, 6, 12),
+      thigh: new THREE.CapsuleGeometry(0.075, 0.13, 6, 12),
+      shin: new THREE.CapsuleGeometry(0.066, 0.15, 6, 12),
+      shortsBody: new THREE.CylinderGeometry(0.2, 0.225, 0.18, 20),
+      shortsLeg: new THREE.CylinderGeometry(0.092, 0.1, 0.14, 14),
+      hatCone: new THREE.ConeGeometry(0.56, 0.27, 40, 1, true),
+      hatUnder: new THREE.ConeGeometry(0.55, 0.26, 40, 1, true),
+      ring: new THREE.TorusGeometry(1, 0.012, 4, 40),
+      band: new THREE.TorusGeometry(0.205, 0.024, 8, 32),
+      towelLoop: new THREE.TorusGeometry(0.15, 0.035, 8, 28, Math.PI * 1.35),
+      towelEnd: new THREE.BoxGeometry(0.075, 0.2, 0.025),
+      towelStripe: new THREE.BoxGeometry(0.078, 0.022, 0.027),
+      sole: new THREE.BoxGeometry(0.1, 0.022, 0.19),
+      foot: new THREE.CapsuleGeometry(0.045, 0.08, 4, 8),
+      strap: new THREE.TorusGeometry(0.045, 0.01, 4, 12, Math.PI),
+      brow: new THREE.CapsuleGeometry(0.009, 0.045, 3, 6),
+      mouth: new THREE.TorusGeometry(0.03, 0.008, 4, 12, Math.PI * 0.8),
+      pole: new THREE.CylinderGeometry(0.012, 0.012, 1.05, 6),
+      netRing: new THREE.TorusGeometry(0.15, 0.01, 4, 20),
+      netBag: new THREE.ConeGeometry(0.15, 0.26, 14, 1, true),
+    };
+    g.bangs = (() => {
+      const c = new THREE.ConeGeometry(0.06, 0.13, 6);
+      c.rotateX(Math.PI);
+      return c;
+    })();
+    // 头发：只保留上半球的后侧，额头露出来
+    g.hair = new THREE.SphereGeometry(1, 24, 16, Math.PI * 0.1, Math.PI * 2, 0, Math.PI * 0.55);
+    // 下巴系带：一条从斗笠两侧绕过下巴的细线
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.2, 0.12, -0.02), new THREE.Vector3(-0.17, -0.12, 0.05),
+      new THREE.Vector3(0, -0.25, 0.1), new THREE.Vector3(0.17, -0.12, 0.05), new THREE.Vector3(0.2, 0.12, -0.02),
+    ]);
+    g.chinStrap = new THREE.TubeGeometry(curve, 24, 0.006, 4);
+    return g;
+  }, []);
+}
+
+// 手臂 / 腿：两节，带肘 / 膝关节
+const Arm = forwardRef(function Arm({ g, side }, ref) {
+  const upper = useRef(), elbow = useRef();
+  useImperativeHandle(ref, () => ({ upper: upper.current, elbow: elbow.current }));
   return (
-    <group ref={ref} position={position}>
-      <Part color={color} position={[0, -len / 2 - r * 0.5, 0]}>
-        <capsuleGeometry args={[r, len, 4, 8]} />
-      </Part>
+    <group ref={upper} position={[side * 0.25, 0.97, 0]}>
+      <Part geo={g.upperArm} color={C.skin} outline position={[0, -0.11, 0]} />
+      <group ref={elbow} position={[0, -0.22, 0]}>
+        <Part geo={g.foreArm} color={C.skin} outline position={[0, -0.1, 0]} />
+        <Part geo={g.sphere} color={C.skin} outline position={[0, -0.22, 0.01]} scale={[0.058, 0.064, 0.05]} />
+      </group>
     </group>
   );
 });
 
-// 通过 ref 暴露 animate(dt, speed, airborne, wading)，由 <Player> 每帧调用
+const Leg = forwardRef(function Leg({ g, side }, ref) {
+  const hip = useRef(), knee = useRef();
+  useImperativeHandle(ref, () => ({ hip: hip.current, knee: knee.current }));
+  return (
+    <group ref={hip} position={[side * 0.1, 0.47, 0]}>
+      <Part geo={g.shortsLeg} color={C.shorts} outline position={[0, -0.03, 0]} />
+      <Part geo={g.thigh} color={C.skin} outline position={[0, -0.1, 0]} />
+      <group ref={knee} position={[0, -0.19, 0]}>
+        <Part geo={g.shin} color={C.skin} outline position={[0, -0.11, 0]} />
+        {/* 夹脚拖鞋 */}
+        <group position={[0, -0.255, 0.03]}>
+          <Part geo={g.foot} color={C.skin} rotation-x={Math.PI / 2} position={[0, 0.03, 0.01]} />
+          <Part geo={g.sole} color={C.sandal} position={[0, 0, 0.01]} />
+          <Part geo={g.strap} color={C.sandal} position={[0, 0.03, 0.03]} rotation-x={-0.4} />
+        </group>
+      </group>
+    </group>
+  );
+});
+
+// 通过 ref 暴露 animate(dt, state)，由 <Player> 每帧调用
 export const Character = forwardRef(function Character(props, ref) {
-  const body = useRef(), head = useRef();
-  const armL = useRef(), armR = useRef(), legL = useRef(), legR = useRef();
-  const phase = useRef(0);
+  const g = useGeometries();
+  const r = {
+    body: useRef(), torso: useRef(), head: useRef(), hat: useRef(),
+    eyeL: useRef(), eyeR: useRef(), towelL: useRef(), towelR: useRef(),
+    armL: useRef(), armR: useRef(), legL: useRef(), legR: useRef(),
+  };
+  const st = useRef({
+    phase: 0, t: 0,
+    blink: 3, blinkT: 0,
+    look: 0, lookTarget: 0, lookTimer: 2,
+    hatVel: 0, hatAng: 0, prevBob: 0,
+    squash: 0, wasAir: false,
+    lean: 0,
+  });
 
   useImperativeHandle(ref, () => ({
-    animate(dt, speed, airborne, wading) {
+    animate(dt, { speed, airborne, wading, vy }) {
+      const s = st.current;
+      s.t += dt;
       const moving = speed > 0.3;
-      phase.current += dt * (moving ? 9 + speed : 2);
-      const p = phase.current;
-      const amp = moving ? Math.min(speed / 5, 1) * (wading ? 0.5 : 0.8) : 0;
-      const sw = Math.sin(p) * amp;
-      legL.current.rotation.x = airborne ? -0.6 : sw;
-      legR.current.rotation.x = airborne ? 0.3 : -sw;
-      armL.current.rotation.x = airborne ? -2.4 : -sw * 0.9;
-      armR.current.rotation.x = airborne ? -2.4 : sw * 0.9;
-      armL.current.rotation.z = -0.12;
-      armR.current.rotation.z = 0.12;
-      body.current.position.y = moving && !airborne ? Math.abs(Math.cos(p)) * 0.06 : Math.sin(p) * 0.008;
-      head.current.rotation.z = moving ? Math.sin(p * 0.5) * 0.05 : 0;
+      const running = speed > 5;
+      s.phase += dt * (moving ? 7.5 + speed * 1.1 : 0);
+      const p = s.phase;
+      const amp = moving ? Math.min(speed / 4.5, 1.25) : 0;
+
+      // ---------- 腿 ----------
+      const legSwing = Math.sin(p) * amp * (wading ? 0.55 : 0.7);
+      const kneeL = Math.max(0, Math.sin(p + 1.3)) * amp * (wading ? 1.4 : 0.9);
+      const kneeR = Math.max(0, Math.sin(p + 1.3 + Math.PI)) * amp * (wading ? 1.4 : 0.9);
+      const { legL, legR, armL, armR } = r;
+      if (airborne) {
+        const tuck = vy > 0 ? 1 : 0.6;
+        legL.current.hip.rotation.x = -0.9 * tuck; legL.current.knee.rotation.x = 1.4 * tuck;
+        legR.current.hip.rotation.x = -0.3 * tuck; legR.current.knee.rotation.x = 0.8 * tuck;
+      } else {
+        legL.current.hip.rotation.x = -legSwing - (wading ? kneeL * 0.35 : 0);
+        legR.current.hip.rotation.x = legSwing - (wading ? kneeR * 0.35 : 0);
+        legL.current.knee.rotation.x = kneeL;
+        legR.current.knee.rotation.x = kneeR;
+      }
+
+      // ---------- 手臂 ----------
+      const breath = Math.sin(s.t * 2.2);
+      if (airborne) {
+        armL.current.upper.rotation.set(-2.5, 0, -0.25); armL.current.elbow.rotation.x = -0.5;
+        armR.current.upper.rotation.set(-2.5, 0, 0.25); armR.current.elbow.rotation.x = -0.5;
+      } else {
+        const out = wading ? 0.45 : 0.1;                  // 蹚水时张开手臂保持平衡
+        armL.current.upper.rotation.set(legSwing * 0.9 + breath * 0.02, 0, -out - breath * 0.015);
+        armR.current.upper.rotation.set(-legSwing * 0.9 + breath * 0.02, 0, out + breath * 0.015);
+        armL.current.elbow.rotation.x = -0.25 - Math.max(0, legSwing) * (running ? 1.2 : 0.6);
+        armR.current.elbow.rotation.x = -0.25 - Math.max(0, -legSwing) * (running ? 1.2 : 0.6);
+      }
+
+      // ---------- 身体：上下颠、前倾、呼吸、落地压扁 ----------
+      if (s.wasAir && !airborne) s.squash = 1;
+      s.wasAir = airborne;
+      s.squash = Math.max(0, s.squash - dt * 5);
+      const bob = moving && !airborne ? Math.abs(Math.cos(p)) * 0.05 * amp : 0;
+      r.body.current.position.y = bob;
+      const sq = Math.sin(s.squash * Math.PI) * 0.12;
+      r.body.current.scale.set(1 + sq * 0.5, 1 - sq, 1 + sq * 0.5);
+      s.lean += ((running ? 0.2 : moving ? 0.07 : 0) + (airborne ? -0.08 : 0) - s.lean) * Math.min(1, dt * 6);
+      r.body.current.rotation.x = s.lean;
+      r.torso.current.scale.set(1 + breath * 0.012, 1 + breath * 0.008, 1 + breath * 0.012);
+
+      // ---------- 头：东张西望 ----------
+      s.lookTimer -= dt;
+      if (s.lookTimer <= 0) {
+        s.lookTarget = moving ? (Math.random() - 0.5) * 0.4 : (Math.random() - 0.5) * 1.3;
+        s.lookTimer = 1.5 + Math.random() * 3;
+      }
+      s.look += (s.lookTarget - s.look) * Math.min(1, dt * 3);
+      r.head.current.rotation.y = s.look;
+      r.head.current.rotation.z = moving ? Math.sin(p * 0.5) * 0.04 : Math.sin(s.t * 0.7) * 0.03;
+      r.head.current.rotation.x = -s.lean * 0.6 + (moving ? 0 : Math.sin(s.t * 0.5) * 0.04);
+
+      // ---------- 眨眼 ----------
+      s.blink -= dt;
+      if (s.blink <= 0) { s.blinkT = 0.14; s.blink = 2 + Math.random() * 3.5; }
+      s.blinkT = Math.max(0, s.blinkT - dt);
+      const eyeY = s.blinkT > 0 ? 0.12 : 1;
+      r.eyeL.current.scale.y = r.eyeR.current.scale.y = eyeY;
+
+      // ---------- 斗笠：弹簧滞后，跟着颠簸晃 ----------
+      const accel = (bob - s.prevBob) / Math.max(dt, 1e-3) + (airborne ? vy * 0.15 : 0);
+      s.prevBob = bob;
+      s.hatVel += (-s.hatAng * 90 - s.hatVel * 9 - accel * 1.2) * dt;
+      s.hatAng += s.hatVel * dt;
+      r.hat.current.rotation.x = -0.12 + THREE.MathUtils.clamp(s.hatAng, -0.25, 0.25);
+
+      // ---------- 毛巾两端：随步伐摆动、跑起来往后飘 ----------
+      const flow = -Math.min(speed / 7, 1) * 0.7;
+      r.towelL.current.rotation.x = flow + Math.sin(p + 0.6) * 0.18 * amp;
+      r.towelR.current.rotation.x = flow + Math.sin(p + 2.2) * 0.18 * amp;
     },
   }));
 
   return (
     <group {...props}>
-      <group ref={body}>
-        {/* 躯干 */}
-        <Part color={C.shirt} position={[0, 0.78, 0]}><capsuleGeometry args={[0.2, 0.28, 6, 12]} /></Part>
-        <Part color={C.shorts} position={[0, 0.52, 0]}><cylinderGeometry args={[0.215, 0.23, 0.2, 14]} /></Part>
+      <group ref={r.body}>
+        {/* ---------- 躯干 ---------- */}
+        <group ref={r.torso}>
+          <Part geo={g.torso} color={C.shirt} outline position={[0, 0.76, 0]} scale={[1, 1, 0.85]} />
+          {/* 背心肩带下露出的肩膀 */}
+          <Part geo={g.sphere} color={C.skin} position={[-0.17, 0.95, 0]} scale={0.075} />
+          <Part geo={g.sphere} color={C.skin} position={[0.17, 0.95, 0]} scale={0.075} />
+          <Part geo={g.shortsBody} color={C.shorts} outline position={[0, 0.53, 0]} />
+          <Part geo={g.ring} color={C.shortsHem} position={[0, 0.6, 0]} rotation-x={Math.PI / 2} scale={[0.205, 0.205, 1.6]} />
+          {/* 脖子 */}
+          <Part geo={g.sphere} color={C.skinShade} position={[0, 1.02, 0]} scale={[0.07, 0.06, 0.07]} />
 
-        {/* 头和斗笠 */}
-        <group ref={head} position={[0, 1.22, 0]}>
-          <Part color={C.skin}><sphereGeometry args={[0.24, 20, 16]} /></Part>
-          <Part basic color={C.eye} position={[-0.085, 0.02, 0.215]}><sphereGeometry args={[0.028, 8, 8]} /></Part>
-          <Part basic color={C.eye} position={[0.085, 0.02, 0.215]}><sphereGeometry args={[0.028, 8, 8]} /></Part>
-          <Part basic color={C.cheek} position={[-0.14, -0.05, 0.18]} scale={[1, 0.6, 0.5]}><sphereGeometry args={[0.035, 8, 8]} /></Part>
-          <Part basic color={C.cheek} position={[0.14, -0.05, 0.18]} scale={[1, 0.6, 0.5]}><sphereGeometry args={[0.035, 8, 8]} /></Part>
-          <Part color={C.straw} doubleSide position={[0, 0.24, 0]}><coneGeometry args={[0.52, 0.26, 28, 1, true]} /></Part>
-          <Part color={C.band} position={[0, 0.13, 0]} rotation-x={Math.PI / 2}><torusGeometry args={[0.235, 0.022, 6, 24]} /></Part>
+          {/* 毛巾：绕过后颈，两端垂在胸前 */}
+          <group position={[0, 1.0, 0]}>
+            <Part geo={g.towelLoop} color={C.towel} rotation={[Math.PI / 2, 0, Math.PI * 0.325]} scale={[1, 1.05, 1]} />
+            {[-1, 1].map((sd) => (
+              <group key={sd} ref={sd < 0 ? r.towelL : r.towelR} position={[sd * 0.1, 0, 0.12]}>
+                <Part geo={g.towelEnd} color={C.towel} position={[0, -0.1, 0]} />
+                <Part geo={g.towelStripe} color={C.towelStripe} position={[0, -0.16, 0]} />
+              </group>
+            ))}
+          </group>
+
+          {/* 背后斜挎的捕虫网 */}
+          <group position={[0, 0.85, -0.2]} rotation={[0.1, 0, 0.55]}>
+            <Part geo={g.pole} color={C.netPole} />
+            <group position={[0, 0.62, 0]} rotation-x={Math.PI / 2}>
+              <Part geo={g.netRing} color={C.netPole} />
+              <mesh geometry={g.netBag} position={[0, 0, -0.13]} rotation-x={-Math.PI / 2}>
+                <meshBasicMaterial color={C.net} transparent opacity={0.45} side={THREE.DoubleSide} depthWrite={false} />
+              </mesh>
+            </group>
+          </group>
         </group>
 
-        {/* 四肢 */}
-        <Limb ref={armL} position={[-0.27, 0.98, 0]} len={0.3} r={0.06} color={C.skin} />
-        <Limb ref={armR} position={[0.27, 0.98, 0]} len={0.3} r={0.06} color={C.skin} />
-        <Limb ref={legL} position={[-0.1, 0.45, 0]} len={0.28} r={0.075} color={C.skin} />
-        <Limb ref={legR} position={[0.1, 0.45, 0]} len={0.28} r={0.075} color={C.skin} />
+        {/* ---------- 头 ---------- */}
+        <group ref={r.head} position={[0, 1.21, 0]}>
+          <Part geo={g.sphere} color={C.skin} outline scale={[0.235, 0.225, 0.225]} />
+          {/* 耳朵 */}
+          <Part geo={g.sphere} color={C.skinShade} outline position={[-0.228, -0.01, 0]} scale={[0.035, 0.055, 0.04]} />
+          <Part geo={g.sphere} color={C.skinShade} outline position={[0.228, -0.01, 0]} scale={[0.035, 0.055, 0.04]} />
+          {/* 头发与刘海 */}
+          <Part geo={g.hair} color={C.hair} outline position={[0, 0.02, -0.012]} scale={[0.245, 0.24, 0.245]} rotation-x={-0.35} />
+          {[-0.11, -0.04, 0.035, 0.1].map((x, i) => (
+            <Part key={i} geo={g.bangs} color={C.hair} position={[x, 0.135 - Math.abs(x) * 0.25, 0.19 - Math.abs(x) * 0.15]} rotation={[0.5, 0, x * 1.5]} scale={[1, 0.8 + (i % 2) * 0.3, 0.6]} />
+          ))}
+          {/* 眼睛（带高光）、眉毛、鼻子、嘴、腮红 */}
+          {[-1, 1].map((sd) => (
+            <group key={sd} ref={sd < 0 ? r.eyeL : r.eyeR} position={[sd * 0.082, 0.01, 0.208]}>
+              <mesh geometry={g.sphereLow} scale={[0.026, 0.034, 0.016]}><meshBasicMaterial color={C.eye} /></mesh>
+              <mesh geometry={g.sphereLow} position={[sd * -0.008, 0.012, 0.012]} scale={0.008}><meshBasicMaterial color="#ffffff" /></mesh>
+            </group>
+          ))}
+          <mesh geometry={g.brow} position={[-0.085, 0.072, 0.205]} rotation={[0, 0, Math.PI / 2 - 0.12]}><meshBasicMaterial color={C.hair} /></mesh>
+          <mesh geometry={g.brow} position={[0.085, 0.072, 0.205]} rotation={[0, 0, Math.PI / 2 + 0.12]}><meshBasicMaterial color={C.hair} /></mesh>
+          <Part geo={g.sphere} color={C.skinShade} position={[0, -0.035, 0.228]} scale={[0.022, 0.018, 0.015]} />
+          <mesh geometry={g.mouth} position={[0, -0.085, 0.208]} rotation={[0.25, 0, Math.PI + Math.PI * 0.1]}><meshBasicMaterial color={C.mouth} /></mesh>
+          <mesh geometry={g.sphereLow} position={[-0.145, -0.05, 0.172]} scale={[0.038, 0.022, 0.015]}><meshBasicMaterial color={C.cheek} transparent opacity={0.75} /></mesh>
+          <mesh geometry={g.sphereLow} position={[0.145, -0.05, 0.172]} scale={[0.038, 0.022, 0.015]}><meshBasicMaterial color={C.cheek} transparent opacity={0.75} /></mesh>
+
+          {/* ---------- 斗笠：编织纹 + 红布带 + 下巴系带 ---------- */}
+          <group ref={r.hat} position={[0, 0.17, 0]}>
+            <Part geo={g.hatCone} color={C.straw} outline position={[0, 0.115, 0]} side={THREE.FrontSide} />
+            <Part geo={g.hatUnder} color={C.strawDark} position={[0, 0.11, 0]} side={THREE.BackSide} rim={0} />
+            {[0.18, 0.31, 0.44].map((rr, i) => (
+              <Part key={i} geo={g.ring} color={C.strawDark} position={[0, 0.115 - 0.135 + (1 - rr / 0.56) * 0.27, 0]} rotation-x={Math.PI / 2} scale={[rr, rr, 1]} />
+            ))}
+            <Part geo={g.band} color={C.band} position={[0, 0.125, 0]} rotation-x={Math.PI / 2} scale={[1.23, 1.23, 1]} />
+            <Part geo={g.sphereLow} color={C.strawDark} position={[0, 0.255, 0]} scale={0.03} />
+            <Part geo={g.chinStrap} color="#6b4a2a" position={[0, -0.17, 0]} />
+          </group>
+        </group>
+
+        {/* ---------- 四肢 ---------- */}
+        <Arm ref={r.armL} g={g} side={-1} />
+        <Arm ref={r.armR} g={g} side={1} />
+        <Leg ref={r.legL} g={g} side={-1} />
+        <Leg ref={r.legR} g={g} side={1} />
       </group>
     </group>
   );

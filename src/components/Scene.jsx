@@ -4,7 +4,7 @@ import { PALETTE } from '../lib/palette.js';
 import { Input } from '../lib/Input.js';
 import { windUniforms } from '../lib/materials.js';
 import { store } from '../store.js';
-import { Sky, Clouds } from './Sky.jsx';
+import { Sky, Clouds, Cirrus } from './Sky.jsx';
 import { Terrain, DikeTufts } from './Terrain.jsx';
 import { Rice, Meadow } from './Rice.jsx';
 import { Water, Ripples } from './Water.jsx';
@@ -56,6 +56,7 @@ export function Scene({ riceColors, onRiceCount, quality = 'high' }) {
 
       {/* 天空与远景 */}
       <Sky />
+      <Cirrus />
       <Clouds />
       <Terrain />
 

@@ -44,3 +44,44 @@ export function faceHeading(obj, prevPos) {
   if (dx * dx + dz * dz < 1e-8) return;
   obj.rotation.set(0, Math.atan2(dx, dz), 0);
 }
+
+// ---------- 角色材质 ----------
+// toon 明暗 + 暖色轮廓光（rim light），让角色从背景里“跳”出来
+const charCache = new Map();
+export function charToon(color, { rim = 0.45, side = THREE.FrontSide } = {}) {
+  const key = `${color}|${rim}|${side}`;
+  if (charCache.has(key)) return charCache.get(key);
+  const m = new THREE.MeshToonMaterial({ color, gradientMap: TOON_GRADIENT, side });
+  m.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `float rimF = 1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0);
+       outgoingLight += vec3(1.0, 0.82, 0.58) * pow(rimF, 3.0) * ${rim.toFixed(2)};
+       #include <opaque_fragment>`,
+    );
+  };
+  m.customProgramCacheKey = () => 'charToon' + rim;
+  charCache.set(key, m);
+  return m;
+}
+
+// 描边：沿法线外扩的背面网格（inverted hull），线条颜色是深棕而不是纯黑，更柔和
+export const OUTLINE = new THREE.ShaderMaterial({
+  side: THREE.BackSide,
+  uniforms: { uColor: { value: new THREE.Color('#3b2618') }, uWidth: { value: 0.011 } },
+  vertexShader: /* glsl */`
+    uniform float uWidth;
+    void main(){
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      vec3 n = normalize(normalMatrix * normal);
+      // 线宽随距离略微补偿，远看也不会消失
+      mv.xyz += n * uWidth * clamp(-mv.z * 0.12, 1.0, 3.0);
+      gl_Position = projectionMatrix * mv;
+    }`,
+  fragmentShader: /* glsl */`
+    uniform vec3 uColor;
+    void main(){
+      gl_FragColor = vec4(uColor, 1.0);
+      #include <colorspace_fragment>
+    }`,
+});
