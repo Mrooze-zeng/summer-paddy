@@ -1,3 +1,4 @@
+import './lib/timeOfDay.js'; // 先初始化共享配色
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.jsx';

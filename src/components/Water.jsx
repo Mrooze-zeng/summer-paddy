@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { FIELD } from '../lib/world.js';
-import { PALETTE, sunDir } from '../lib/palette.js';
+import { PALETTE, TOD, sunDir } from '../lib/palette.js';
 import { store } from '../store.js';
 import { CLOUD_SHADOW_GLSL } from '../lib/cloudShadow.js';
 
@@ -52,25 +52,27 @@ const fragmentShader = /* glsl */`
   }`;
 
 export function Water() {
-  const material = useMemo(() => new THREE.ShaderMaterial({
-    transparent: true,
-    fog: true,
-    depthWrite: false,
-    vertexShader,
-    fragmentShader,
-    uniforms: THREE.UniformsUtils.merge([
-      THREE.UniformsLib.fog,
-      {
-        uTime: { value: 0 },
-        uSunDir: { value: sunDir },
-        uZenith: { value: PALETTE.zenith },
-        uMid: { value: PALETTE.skyMid },
-        uHorizon: { value: PALETTE.horizon },
-        uSun: { value: PALETTE.sun },
-        uMud: { value: new THREE.Color('#3b4a22') },
-      },
-    ]),
-  }), []);
+  const material = useMemo(() => {
+    const m = new THREE.ShaderMaterial({
+      transparent: true,
+      fog: true,
+      depthWrite: false,
+      vertexShader,
+      fragmentShader,
+      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 } }]),
+    });
+    // 共享配色在合并之后挂上，才能随时间段一起变化
+    Object.assign(m.uniforms, {
+      uSunDir: { value: sunDir },
+      uZenith: { value: PALETTE.zenith },
+      uMid: { value: PALETTE.skyMid },
+      uHorizon: { value: PALETTE.horizon },
+      uSun: { value: PALETTE.sun },
+      uMud: { value: PALETTE.waterMud },
+      uCsStrength: TOD.cloudShadow,
+    });
+    return m;
+  }, []);
 
   useFrame(({ clock }) => { material.uniforms.uTime.value = clock.elapsedTime; });
 

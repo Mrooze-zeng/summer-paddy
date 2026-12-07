@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { PALETTE } from '../lib/palette.js';
+import { PALETTE, TOD } from '../lib/palette.js';
+import { stepTimeOfDay } from '../lib/timeOfDay.js';
 import { Input } from '../lib/Input.js';
 import { windUniforms } from '../lib/materials.js';
 import { store } from '../store.js';
@@ -19,6 +20,8 @@ export const OFF = new Set((new URLSearchParams(location.search).get('off') || '
 export function Scene({ riceColors, onRiceCount, quality = 'high' }) {
   const gl = useThree((s) => s.gl);
   const sun = useRef();
+  const hemi = useRef();
+  const scene = useThree((s) => s.scene);
   const high = quality === 'high';
 
   // 输入绑定在画布上
@@ -28,19 +31,33 @@ export function Scene({ riceColors, onRiceCount, quality = 'high' }) {
     return () => { input.dispose(); store.input = null; };
   }, [gl]);
 
-  // 共享风场时间（树冠摆动）
-  useFrame(({ clock }) => { windUniforms.uTime.value = clock.elapsedTime; });
+  useFrame(({ clock }, dt) => {
+    // 共享风场时间（树冠摆动、云影）
+    windUniforms.uTime.value = clock.elapsedTime;
+    // 午后 ⇄ 黄昏过渡：配色在 timeOfDay 里统一插值，这里同步灯光和雾
+    stepTimeOfDay(Math.min(dt, 0.1));
+    sun.current.color.copy(PALETTE.sunLight);
+    sun.current.intensity = TOD.sunIntensity;
+    hemi.current.color.copy(PALETTE.hemiSky);
+    hemi.current.groundColor.copy(PALETTE.hemiGround);
+    hemi.current.intensity = TOD.hemiIntensity;
+    if (scene.fog) {
+      scene.fog.color.copy(PALETTE.fog);
+      scene.fog.near = TOD.fogNear;
+      scene.fog.far = TOD.fogFar;
+    }
+  });
 
   return (
     <>
-      <fog attach="fog" args={[PALETTE.fog, 45, 560]} />
+      <fog attach="fog" args={[PALETTE.fog, TOD.fogNear, TOD.fogFar]} />
 
-      {/* 午后暖阳：偏蓝的天光 + 低角度的金色方向光（阴影相机由 <Player> 跟随） */}
-      <hemisphereLight args={['#c6dcf2', '#6f7a3a', 1.05]} />
+      {/* 天光 + 方向光：颜色和强度每帧按时间段更新（阴影相机由 <Player> 跟随） */}
+      <hemisphereLight ref={hemi} args={[PALETTE.hemiSky, PALETTE.hemiGround, TOD.hemiIntensity]} />
       <directionalLight
         ref={sun}
         color={PALETTE.sunLight}
-        intensity={2.9}
+        intensity={TOD.sunIntensity}
         castShadow
         shadow-mapSize={high ? [2048, 2048] : [1024, 1024]}
         shadow-camera-left={-30}

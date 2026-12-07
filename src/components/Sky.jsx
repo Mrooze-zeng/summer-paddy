@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { PALETTE, sunDir, mulberry } from '../lib/palette.js';
+import { PALETTE, TOD, sunDir, mulberry } from '../lib/palette.js';
 
 const skyVertex = /* glsl */`
   varying vec3 vDir;
@@ -13,7 +13,7 @@ const skyVertex = /* glsl */`
   }`;
 
 const skyFragment = /* glsl */`
-  uniform vec3 uZenith, uMid, uHorizon, uSun, uSunDir;
+  uniform vec3 uZenith, uMid, uHorizon, uSun, uSunDir, uGlow, uBelt;
   varying vec3 vDir;
   void main(){
     vec3 d = normalize(vDir);
@@ -25,7 +25,13 @@ const skyFragment = /* glsl */`
     float s = max(dot(d, uSunDir), 0.0);
     col += uSun * pow(s, 900.0) * 6.0;   // 太阳盘
     col += uSun * pow(s, 18.0) * 0.45;   // 光晕
-    col += vec3(1.0, 0.7, 0.4) * pow(s, 4.0) * 0.18 * (1.0 - h);
+    // 太阳方向的大片霞光：贴近地平线最浓，沿地平线向两侧铺开
+    vec2 sunXZ = normalize(uSunDir.xz);
+    float azim = dot(normalize(d.xz + 1e-5), sunXZ) * 0.5 + 0.5;
+    col += uGlow * (pow(s, 4.0) + pow(azim, 3.0) * 0.6) * (1.0 - smoothstep(0.0, 0.45, h));
+    // 太阳对面：地平线上方一条粉色带（黄昏时的“维纳斯带”）
+    float anti = pow(1.0 - azim, 2.0);
+    col += uBelt * anti * smoothstep(0.0, 0.05, h) * (1.0 - smoothstep(0.08, 0.28, h));
     gl_FragColor = vec4(col, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -38,6 +44,8 @@ export function Sky() {
     uHorizon: { value: PALETTE.horizon },
     uSun: { value: PALETTE.sun },
     uSunDir: { value: sunDir },
+    uGlow: { value: PALETTE.skyGlow },
+    uBelt: { value: PALETTE.belt },
   }), []);
   return (
     <mesh frustumCulled={false} renderOrder={-1}>
@@ -122,7 +130,13 @@ const cloudFragment = /* glsl */`
     float ndl = dot(N, uSunDir) * 0.5 + 0.5;               // 包裹光照，明暗过渡柔和
     float bands = smoothstep(0.25, 0.75, ndl);
     vec3 col = mix(uShade, uLit, bands);
-    col = mix(uWarm, col, smoothstep(0.0, 0.45, vH));        // 云底透出夕照般的暖色
+    col = mix(uWarm, col, smoothstep(0.0, 0.45, vH));        // 云底透出暖色
+    // 黄昏：太阳低于云底，云的下表面被照得通红（火烧云）；越靠近太阳方向越亮
+    float dusk = 1.0 - smoothstep(0.08, 0.28, uSunDir.y);
+    col += uWarm * max(-N.y, 0.0) * dusk * 0.9;
+    vec2 toCloud = normalize(vWorld.xz - cameraPosition.xz);
+    float sunward = dot(toCloud, normalize(uSunDir.xz)) * 0.5 + 0.5;
+    col *= mix(1.0, mix(0.6, 1.35, pow(sunward, 1.5)), dusk);
     // 逆光时的银边：视线朝向太阳，云的轮廓发亮
     float facing = 1.0 - max(dot(N, V), 0.0);
     float back = pow(max(dot(-V, uSunDir), 0.0), 3.0);
@@ -160,10 +174,10 @@ export function Clouds({ count = 18 }) {
       fragmentShader: cloudFragment,
       uniforms: {
         uSunDir: { value: sunDir },
-        uLit: { value: new THREE.Color('#fffaf0') },
-        uShade: { value: new THREE.Color('#b9bdd8') },
-        uWarm: { value: new THREE.Color('#f2c3a2') },
-        uRim: { value: new THREE.Color('#ffe2b0') },
+        uLit: { value: PALETTE.cloudLit },
+        uShade: { value: PALETTE.cloudShade },
+        uWarm: { value: PALETTE.cloudWarm },
+        uRim: { value: PALETTE.cloudRim },
         uHorizon: { value: PALETTE.horizon },
         uMid: { value: PALETTE.skyMid },
       },
@@ -193,12 +207,22 @@ export function Clouds({ count = 18 }) {
   );
 }
 
-// ---------- 高空卷云：几缕被风拉长的薄云 ----------
-const cirrusFragment = /* glsl */`
-  uniform float uTime;
-  uniform vec3 uColor;
-  uniform float uSeed;
+// ---------- 高空云层：午后是几缕卷云，黄昏变成铺满半边天的霞光云 ----------
+const streakVertex = /* glsl */`
   varying vec2 vUv;
+  varying vec3 vWorld;
+  void main(){
+    vUv = uv;
+    vec4 w = modelMatrix * vec4(position, 1.0);
+    vWorld = w.xyz;
+    gl_Position = projectionMatrix * viewMatrix * w;
+  }`;
+
+const streakFragment = /* glsl */`
+  uniform float uTime, uSeed, uCover, uAlpha;
+  uniform vec3 uNear, uFar, uSunDir;
+  varying vec2 vUv;
+  varying vec3 vWorld;
   float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float n(vec2 p){
     vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
@@ -206,38 +230,58 @@ const cirrusFragment = /* glsl */`
   }
   float fbm(vec2 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++){ s += a * n(p); p *= 2.1; a *= 0.5; } return s; }
   void main(){
-    vec2 p = vUv * vec2(3.0, 14.0) + vec2(uTime * 0.004 + uSeed, uSeed * 2.0);
-    p.x += fbm(p * 0.5) * 1.5;                 // 扭曲，像被风梳过
+    vec2 p = vUv * vec2(3.0, 12.0) + vec2(uTime * 0.004 + uSeed, uSeed * 2.0);
+    p.x += fbm(p * 0.5) * 1.5;                       // 被风梳过的扭曲
     float c = fbm(vec2(p.x * 0.6, p.y));
-    c = smoothstep(0.5, 0.85, c);
+    // 覆盖度越高，云越多越厚；再叠一层细碎的“鱼鳞”纹
+    float scales = n(vUv * vec2(40.0, 90.0) + uSeed);
+    c += (scales - 0.5) * 0.12 * uCover;
+    c = smoothstep(mix(0.52, 0.36, uCover), mix(0.85, 0.66, uCover), c);
     float edge = smoothstep(0.0, 0.25, vUv.x) * smoothstep(1.0, 0.75, vUv.x) * smoothstep(0.0, 0.3, vUv.y) * smoothstep(1.0, 0.7, vUv.y);
-    gl_FragColor = vec4(uColor, c * edge * 0.55);
+    // 颜色随方位变化：朝太阳一侧橙金，背对太阳一侧玫红
+    vec2 toCloud = normalize(vWorld.xz - cameraPosition.xz);
+    float sunward = dot(toCloud, normalize(uSunDir.xz)) * 0.5 + 0.5;
+    vec3 col = mix(uFar, uNear, pow(sunward, 2.0));
+    col *= 0.75 + 0.35 * c;                          // 厚处更亮
+    gl_FragColor = vec4(col, c * edge * uAlpha);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }`;
 
-export function Cirrus() {
+export function Cirrus({ count = 10 }) {
   const wisps = useMemo(() => {
     const rand = mulberry(19);
-    return Array.from({ length: 5 }, (_, i) => {
-      const ang = rand() * Math.PI * 2, r = 250 + rand() * 300;
+    return Array.from({ length: count }, (_, i) => {
+      const ang = rand() * Math.PI * 2, r = 160 + rand() * 420;
+      const material = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        uniforms: {
+          uTime: { value: 0 }, uSeed: { value: rand() * 50 },
+          uCover: { value: 0 }, uAlpha: { value: 0 },
+          uNear: { value: PALETTE.streakNear }, uFar: { value: PALETTE.streakFar }, uSunDir: { value: sunDir },
+        },
+        vertexShader: streakVertex,
+        fragmentShader: streakFragment,
+      });
       return {
-        key: i,
-        pos: [Math.cos(ang) * r, 230 + rand() * 60, Math.sin(ang) * r],
+        key: i, material,
+        // 前 5 片是午后也能看到的卷云，其余只在黄昏出现
+        always: i < 5,
+        pos: [Math.cos(ang) * r, 150 + rand() * 130, Math.sin(ang) * r],
         rotZ: rand() * Math.PI,
-        size: [300 + rand() * 200, 140 + rand() * 80],
-        material: new THREE.ShaderMaterial({
-          transparent: true,
-          depthWrite: false,
-          side: THREE.DoubleSide,
-          uniforms: { uTime: { value: 0 }, uColor: { value: new THREE.Color('#fff4e4') }, uSeed: { value: rand() * 50 } },
-          vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-          fragmentShader: cirrusFragment,
-        }),
+        size: [320 + rand() * 260, 150 + rand() * 120],
       };
     });
-  }, []);
-  useFrame(({ clock }) => wisps.forEach((w) => { w.material.uniforms.uTime.value = clock.elapsedTime; }));
+  }, [count]);
+  useEffect(() => () => wisps.forEach((w) => w.material.dispose()), [wisps]);
+  useFrame(({ clock }) => wisps.forEach((w) => {
+    const u = w.material.uniforms;
+    u.uTime.value = clock.elapsedTime;
+    u.uCover.value = TOD.streakCover;
+    u.uAlpha.value = w.always ? 0.5 + (TOD.streakAlpha - 0.5) * TOD.value : TOD.streakAlpha;
+  }));
   return wisps.map((w) => (
     <mesh key={w.key} position={w.pos} rotation={[-Math.PI / 2, 0, w.rotZ]} material={w.material} renderOrder={-0.5}>
       <planeGeometry args={[w.size[0], w.size[1]]} />

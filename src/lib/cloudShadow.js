@@ -1,8 +1,10 @@
 import { windUniforms } from './materials.js';
+import { TOD } from './palette.js';
 
 // 云影：在地面、稻田、水面上缓缓移动的大片柔和阴影。
 // 返回 1（阳光下）到约 0.66（云影里）的亮度系数。
 export const CLOUD_SHADOW_GLSL = /* glsl */`
+  uniform float uCsStrength;
   float csHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 15731.743); }
   float csNoise(vec2 p){
     vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -11,7 +13,7 @@ export const CLOUD_SHADOW_GLSL = /* glsl */`
   float cloudShadow(vec2 xz, float t){
     vec2 p = (xz - vec2(t * 1.8, t * 0.45)) * 0.011;   // 与云的飘动方向一致
     float n = csNoise(p) * 0.6 + csNoise(p * 2.3 + 7.1) * 0.28 + csNoise(p * 5.7 - 3.3) * 0.12;
-    return 1.0 - smoothstep(0.54, 0.7, n) * 0.34;
+    return 1.0 - smoothstep(0.54, 0.7, n) * uCsStrength;
   }
 `;
 
@@ -19,6 +21,7 @@ export const CLOUD_SHADOW_GLSL = /* glsl */`
 export function withCloudShadow(material) {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = windUniforms.uTime;
+    shader.uniforms.uCsStrength = TOD.cloudShadow;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vCsXZ;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvCsXZ = (modelMatrix * vec4(transformed, 1.0)).xz;');

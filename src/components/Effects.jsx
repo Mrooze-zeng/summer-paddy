@@ -1,4 +1,6 @@
-import { forwardRef, useMemo } from 'react';
+import { forwardRef, useMemo, useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
+import { TOD } from '../lib/palette.js';
 import * as THREE from 'three';
 import { Effect, BlendFunction, ToneMappingMode } from 'postprocessing';
 import { EffectComposer, Bloom, ToneMapping, Vignette, Noise, SMAA } from '@react-three/postprocessing';
@@ -34,10 +36,13 @@ const WarmGrade = forwardRef(function WarmGrade({ strength = 1 }, ref) {
 
 export function Effects() {
   const off = new Set((new URLSearchParams(location.search).get('off') || '').split(','));
+  const bloom = useRef();
+  // 黄昏时辉光更强，火烧云和萤火虫更“亮”
+  useFrame(() => { if (bloom.current) bloom.current.intensity = TOD.bloom; });
   return (
     <EffectComposer multisampling={0}>
       {/* 柔和辉光：太阳、水面碎光、逆光叶尖、花粉 */}
-      {!off.has('bloom') && <Bloom mipmapBlur luminanceThreshold={1.0} luminanceSmoothing={0.3} intensity={0.75} radius={0.78} />}
+      {!off.has('bloom') && <Bloom ref={bloom} mipmapBlur luminanceThreshold={1.0} luminanceSmoothing={0.3} intensity={0.75} radius={0.78} />}
       <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
       <WarmGrade strength={1} />
       <Vignette offset={0.28} darkness={0.5} />

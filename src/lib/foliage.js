@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { sunDir } from './palette.js';
+import { sunDir, PALETTE, TOD } from './palette.js';
 import { CLOUD_SHADOW_GLSL } from './cloudShadow.js';
 
 // 稻子和草地共用的叶片着色器：风、阵风稻浪、角色推开、逆光透光
@@ -12,6 +12,7 @@ const vertexShader = /* glsl */`
   uniform vec2 uWindDir;
   uniform vec3 uSunDir;
   uniform float uStiff;
+  uniform float uGlowMix;
   varying float vT;
   varying float vHue;
   varying float vGust;
@@ -44,7 +45,8 @@ const vertexShader = /* glsl */`
 
     // 逆光：视线方向越接近太阳方向，叶片越透亮
     vec3 viewDir = normalize(world - cameraPosition);
-    vBack = pow(max(dot(viewDir, uSunDir), 0.0), 4.0);
+    // 黄昏时太阳低，逆光范围更宽、过渡更柔和
+    vBack = pow(max(dot(viewDir, uSunDir), 0.0), mix(4.0, 1.8, uGlowMix));
 
     vT = aT; vHue = aParams.z; vGust = gust; vXZ = world.xz;
     vec4 mvPosition = viewMatrix * vec4(world, 1.0);
@@ -54,8 +56,9 @@ const vertexShader = /* glsl */`
   }`;
 
 const fragmentShader = /* glsl */`
-  uniform vec3 uBase, uMid, uTip, uSun, uGlow;
+  uniform vec3 uBase, uMid, uTip, uSun, uGlow, uTint;
   uniform float uTime;
+  uniform float uGlowMix;
   varying vec2 vXZ;
   varying float vT;
   varying float vHue;
@@ -72,9 +75,11 @@ const fragmentShader = /* glsl */`
     col *= mix(0.42, 1.0, smoothstep(0.0, 0.35, vT));    // 根部遮蔽
     // 逆光透光：叶尖发出暖色的光（亮度 > 1，交给辉光处理）
     float shade = cloudShadow(vXZ, uTime);
-    col *= shade;
+    col *= shade * uTint;
     float tipGlow = pow(vT, 1.6) * vBack * smoothstep(0.75, 1.0, shade);
-    col += uGlow * tipGlow * (0.6 + vGust * 0.6) * smoothstep(0.5, 6.0, vDepth);
+    float g = tipGlow * (0.6 + vGust * 0.6) * smoothstep(0.5, 6.0, vDepth);
+    col *= 1.0 - clamp(g, 0.0, 1.0) * uGlowMix * 0.7;
+    col += uGlow * g;
     gl_FragColor = vec4(col, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -82,7 +87,7 @@ const fragmentShader = /* glsl */`
   }`;
 
 export function createFoliageMaterial({ stiff = 1 } = {}) {
-  return new THREE.ShaderMaterial({
+  const material = new THREE.ShaderMaterial({
     fog: true,
     side: THREE.DoubleSide,
     vertexShader,
@@ -93,16 +98,23 @@ export function createFoliageMaterial({ stiff = 1 } = {}) {
         uTime: { value: 0 },
         uPlayer: { value: new THREE.Vector3(0, -99, 0) },
         uWindDir: { value: new THREE.Vector2(0.8, 0.6).normalize() },
-        uSunDir: { value: sunDir.clone() },
         uStiff: { value: stiff },
         uBase: { value: new THREE.Color() },
         uMid: { value: new THREE.Color() },
         uTip: { value: new THREE.Color() },
-        uSun: { value: new THREE.Color('#ffd79a') },
-        uGlow: { value: new THREE.Color('#ffc96b').multiplyScalar(1.15) },
       },
     ]),
   });
+  // UniformsUtils.merge 会复制对象，所以随时间段变化的共享值要在合并之后再挂上去
+  Object.assign(material.uniforms, {
+    uSunDir: { value: sunDir },
+    uSun: { value: PALETTE.foliageSun },
+    uGlow: { value: PALETTE.foliageGlow },
+    uTint: { value: PALETTE.foliageTint },
+    uCsStrength: TOD.cloudShadow,
+    uGlowMix: TOD.glowMix,
+  });
+  return material;
 }
 
 // 一丛叶片：blades 片向外弯曲的细长叶

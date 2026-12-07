@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { faceHeading } from '../lib/materials.js';
 import { FIELD, heightAt, dikeFactor, dikeDistance, outsideField } from '../lib/world.js';
-import { mulberry, sunDir } from '../lib/palette.js';
+import { mulberry, sunDir, PALETTE, TOD } from '../lib/palette.js';
 import { LAYOUT } from '../lib/layout.js';
 import { toon } from '../lib/materials.js';
 import { store } from '../store.js';
@@ -121,13 +121,16 @@ export function Pollen({ count = 900, box = 36 }) {
         uBox: { value: box },
         uSunDir: { value: sunDir },
         uPixel: { value: 1 },
+        uColor: { value: PALETTE.particle },
+        uDusk: { value: 0 },
       },
       vertexShader: /* glsl */`
         attribute float aSeed;
-        uniform float uTime, uBox, uPixel;
+        uniform float uTime, uBox, uPixel, uDusk;
         uniform vec3 uCenter, uSunDir;
         varying float vAlpha;
         varying float vBack;
+        varying float vBlink;
         void main(){
           vec3 p = position;
           p.x += uTime * (0.35 + aSeed * 0.3);           // 随风漂移
@@ -137,23 +140,29 @@ export function Pollen({ count = 900, box = 36 }) {
           // 以角色为中心循环包裹
           vec3 origin = uCenter - vec3(uBox * 0.5, 0.0, uBox * 0.5);
           p.xz = mod(p.xz - origin.xz, uBox) + origin.xz;
-          p.y = uCenter.y + mod(p.y, 7.0) - 0.5;
+          // 黄昏时变成萤火虫：飞得更低，贴着稻穗
+          p.y = uCenter.y + mod(p.y, 7.0) * mix(1.0, 0.35, uDusk) - mix(0.5, 0.2, uDusk);
           vec4 mv = viewMatrix * vec4(p, 1.0);
           gl_Position = projectionMatrix * mv;
           float dist = -mv.z;
-          gl_PointSize = (1.5 + aSeed * 2.5) * uPixel * (18.0 / max(dist, 1.0));
+          gl_PointSize = (1.5 + aSeed * 2.5) * mix(1.0, 1.3, uDusk) * uPixel * (18.0 / max(dist, 1.0));
           vec3 vd = normalize(p - cameraPosition);
           vBack = pow(max(dot(vd, uSunDir), 0.0), 3.0);
+          // 萤火虫一明一灭
+          vBlink = pow(sin(uTime * (1.2 + aSeed) + aSeed * 40.0) * 0.5 + 0.5, 5.0);
           vAlpha = smoothstep(uBox * 0.5, uBox * 0.3, length(p.xz - uCenter.xz)) * smoothstep(0.5, 2.5, dist)
                  * (0.55 + 0.45 * sin(uTime * 2.0 + aSeed * 40.0));
         }`,
       fragmentShader: /* glsl */`
+        uniform vec3 uColor;
+        uniform float uDusk;
         varying float vAlpha;
         varying float vBack;
+        varying float vBlink;
         void main(){
           float d = length(gl_PointCoord - 0.5);
           float a = smoothstep(0.5, 0.0, d);
-          vec3 col = vec3(1.0, 0.86, 0.6) * (0.5 + vBack * 2.2);
+          vec3 col = uColor * mix(0.5 + vBack * 2.2, 0.15 + vBlink * 1.6, uDusk);
           gl_FragColor = vec4(col * a * vAlpha, 1.0);
         }`,
     });
@@ -164,6 +173,7 @@ export function Pollen({ count = 900, box = 36 }) {
     material.uniforms.uTime.value = clock.elapsedTime;
     material.uniforms.uCenter.value.copy(store.player.pos);
     material.uniforms.uPixel.value = gl.getPixelRatio();
+    material.uniforms.uDusk.value = TOD.value;
   });
 
   return <points ref={ref} geometry={geometry} material={material} frustumCulled={false} />;

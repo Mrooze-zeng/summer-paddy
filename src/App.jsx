@@ -5,6 +5,7 @@ import { Scene } from './components/Scene.jsx';
 import { Ambience } from './lib/Ambience.js';
 import { heightAt } from './lib/world.js';
 import { store } from './store.js';
+import { TOD } from './lib/palette.js';
 
 // 稻子配色方案：夏天的青稻 / 秋天的金稻
 const SEASONS = {
@@ -26,6 +27,8 @@ export default function App() {
   const [started, setStarted] = useState(false);
   const [soundOn, setSoundOn] = useState(false);
   const [season, setSeason] = useState('summer');
+  const [dusk, setDusk] = useState(TOD.target === 1);
+  const toggleDusk = () => { TOD.target = dusk ? 0 : 1; setDusk(!dusk); };
   const [riceCount, setRiceCount] = useState(0);
   // 画质：高 = 后期处理 + 高分辨率阴影 + 更多植被；低 = 适合手机 / 集显
   const [quality, setQuality] = useState(() => (matchMedia('(pointer: coarse)').matches ? 'low' : 'high'));
@@ -69,6 +72,7 @@ export default function App() {
         {Object.entries(SEASONS).map(([key, s]) => (
           <button key={key} className={season === key ? 'active' : ''} onClick={() => setSeason(key)}>{s.label}</button>
         ))}
+        <button className={dusk ? 'active' : ''} onClick={toggleDusk}>{dusk ? '🌇 黄昏' : '☀️ 午后'}</button>
         <button onClick={() => setQuality(quality === 'high' ? 'low' : 'high')}>画质 {quality === 'high' ? '高' : '低'}</button>
         <button onClick={() => setSoundOn(ambience.toggle())}>{soundOn ? '🔊' : '🔈'} 环境音</button>
       </div>
