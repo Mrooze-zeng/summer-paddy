@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { FIELD, heightAt } from '../lib/world.js';
+import { heightAt, waterLevelAt } from '../lib/world.js';
 import { sunDir } from '../lib/palette.js';
 import { LAYOUT } from '../lib/layout.js';
 import { store } from '../store.js';
@@ -48,7 +48,9 @@ export function Player({ sunRef }) {
     const rx = Math.cos(input.yaw), rz = -Math.sin(input.yaw);
     const dx = fx * ay + rx * ax, dz = fz * ay + rz * ax;
 
-    const wading = heightAt(p.pos.x, p.pos.z) < FIELD.water - 0.02;
+    const waterY = waterLevelAt(p.pos.x, p.pos.z);
+    const wading = heightAt(p.pos.x, p.pos.z) < waterY - 0.02;
+    const ripple = (splash) => store.spawnRipple(p.pos.x, p.pos.z, splash, waterY);
     const maxSpeed = (input.running ? RUN : WALK) * (wading ? WADE : 1);
     const accel = Math.min(1, (p.grounded ? 14 : 4) * dt);
     p.vel.x += (dx * maxSpeed - p.vel.x) * accel;
@@ -57,7 +59,7 @@ export function Player({ sunRef }) {
     if (store.started && p.grounded && input.consumeJump()) {
       p.vel.y = wading ? 4.6 : 5.6;
       p.grounded = false;
-      if (wading) store.spawnRipple(p.pos.x, p.pos.z, 2);
+      if (wading) ripple(2);
     }
     p.vel.y -= GRAVITY * dt;
     p.pos.addScaledVector(p.vel, dt);
@@ -73,7 +75,7 @@ export function Player({ sunRef }) {
 
     const g = heightAt(p.pos.x, p.pos.z);
     if (p.pos.y <= g) {
-      if (!p.grounded && g < FIELD.water) store.spawnRipple(p.pos.x, p.pos.z, 3);
+      if (!p.grounded && g < waterY) ripple(3);
       p.pos.y = g; p.vel.y = 0; p.grounded = true;
     } else if (p.pos.y > g + 0.05) {
       p.grounded = false;
@@ -87,7 +89,7 @@ export function Player({ sunRef }) {
     }
     if (wading && p.grounded && speed > 0.5) {
       t.rippleTimer -= dt;
-      if (t.rippleTimer <= 0) { store.spawnRipple(p.pos.x, p.pos.z, speed > 4 ? 1.5 : 0.75); t.rippleTimer = 0.28; }
+      if (t.rippleTimer <= 0) { ripple(speed > 4 ? 1.5 : 0.75); t.rippleTimer = 0.28; }
     }
     p.speed = speed;
     p.wading = wading;
@@ -97,7 +99,7 @@ export function Player({ sunRef }) {
     model.current.animate(dt, { speed, airborne: !p.grounded, wading, vy: p.vel.y });
 
     // 脚下的柔和接触阴影：离地越高越淡越小
-    const groundY = Math.max(g, FIELD.water);
+    const groundY = Math.max(g, waterY);
     const lift = Math.max(0, p.pos.y - g);
     blob.current.position.set(p.pos.x, groundY + 0.015, p.pos.z);
     blob.current.scale.setScalar(Math.max(0.4, 1 - lift * 0.35));
@@ -113,7 +115,7 @@ export function Player({ sunRef }) {
       t.camTarget.y + Math.sin(input.pitch) * input.dist,
       t.camTarget.z + Math.cos(yaw) * cp * input.dist,
     );
-    const floor = Math.max(heightAt(t.camPos.x, t.camPos.z), FIELD.water) + 0.6;
+    const floor = Math.max(heightAt(t.camPos.x, t.camPos.z), waterLevelAt(t.camPos.x, t.camPos.z)) + 0.6;
     if (t.camPos.y < floor) t.camPos.y = floor;
     camera.position.lerp(t.camPos, 1 - Math.exp(-dt * 10));
     camera.lookAt(t.camTarget);

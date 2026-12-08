@@ -6,6 +6,7 @@ import { FIELD, heightAt, dikeFactor, dikeDistance, outsideField } from '../lib/
 import { mulberry, sunDir, PALETTE, TOD } from '../lib/palette.js';
 import { LAYOUT } from '../lib/layout.js';
 import { toon } from '../lib/materials.js';
+import { corridorClearance } from '../lib/corridor.js';
 import { store } from '../store.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
@@ -36,7 +37,7 @@ export function Wildflowers({ count = 5000 }) {
         const r = FIELD.half + 1 + Math.pow(rand(), 2) * 30;
         const a = rand() * Math.PI * 2;
         x = Math.cos(a) * r * 1.2; z = Math.sin(a) * r * 1.2;
-        if (outsideField(x, z) < 0.8) continue;
+        if (outsideField(x, z) < 0.8 || corridorClearance(x, z) < 1.8) continue;
       }
       // 成簇分布
       if (Math.sin(x * 0.7) * Math.cos(z * 0.6) + rand() * 0.8 < 0.35) continue;

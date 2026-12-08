@@ -47,7 +47,7 @@ export default function App() {
         shadows
         dpr={quality === 'high' ? [1, 1.75] : 1}
         gl={{ antialias: true, powerPreference: 'high-performance', toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.12 }}
-        camera={{ fov: 55, near: 0.1, far: 2000, position: [5, heightAt(0, 0) + 3, 5] }}
+        camera={{ fov: 55, near: 0.1, far: 2000, position: [store.player.pos.x + 5, store.player.pos.y + 3, store.player.pos.z + 5] }}
       >
         <Scene riceColors={SEASONS[season]} onRiceCount={setRiceCount} quality={quality} />
         <ReadySignal onReady={() => setReady(true)} />

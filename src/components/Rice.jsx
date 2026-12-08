@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { FIELD, dikeFactor, dikeDistance, heightAt, outsideField } from '../lib/world.js';
 import { mulberry } from '../lib/palette.js';
 import { LAYOUT } from '../lib/layout.js';
+import { corridorClearance } from '../lib/corridor.js';
 import { createFoliageMaterial, buildBladeCluster, setInstances } from '../lib/foliage.js';
 import { store } from '../store.js';
 
@@ -58,6 +59,7 @@ function buildMeadow(count) {
     else if (side === 2) { z = r; x = t * r * 0.5; }
     else { z = -r; x = t * r * 0.5; }
     if (outsideField(x, z) < 0.6) continue;
+    if (corridorClearance(x, z) < 1.8) continue;            // 公路、河、卵石滩上不长草
     if (LAYOUT.colliders.some((c) => Math.hypot(x - c.x, z - c.z) < c.r + 0.6)) continue;
     offsets.push(x, heightAt(x, z) - 0.03, z);
     params.push(rand() * Math.PI * 2, 0.7 + rand() * 0.9, rand());

@@ -85,3 +85,26 @@ export const OUTLINE = new THREE.ShaderMaterial({
       #include <colorspace_fragment>
     }`,
 });
+
+// 实例化网格用的摆动材质（白杨树冠）：按实例的世界位置决定相位，叶子沙沙地抖
+export function swayingInstanced(material, strength = 0.1) {
+  const m = material.clone();
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = windUniforms.uTime;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uTime;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          vec3 ip = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+        #else
+          vec3 ip = vec3(0.0);
+        #endif
+        float ph = ip.x * 0.21 + ip.z * 0.17;
+        float sway = sin(uTime * 1.4 + ph) + 0.35 * sin(uTime * 5.3 + ph * 3.0 + transformed.y * 2.0);
+        float k = (transformed.y + 1.2) * ${strength.toFixed(3)};
+        transformed.x += sway * k;
+        transformed.z += sway * k * 0.5;`);
+  };
+  m.customProgramCacheKey = () => 'swayInst' + strength;
+  return m;
+}

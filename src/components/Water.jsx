@@ -90,7 +90,7 @@ export function Ripples({ pool = 24, drops = 90 }) {
   const life = useRef(new Float32Array(pool));
   const next = useRef(0);
   const dropRefs = useRef([]);
-  const dropState = useRef(Array.from({ length: drops }, () => ({ v: new THREE.Vector3(), alive: false })));
+  const dropState = useRef(Array.from({ length: drops }, () => ({ v: new THREE.Vector3(), alive: false, y: 0 })));
   const nextDrop = useRef(0);
   const geometry = useMemo(() => {
     const g = new THREE.RingGeometry(0.85, 1, 40);
@@ -100,10 +100,10 @@ export function Ripples({ pool = 24, drops = 90 }) {
   const dropGeo = useMemo(() => new THREE.SphereGeometry(0.03, 6, 4), []);
 
   useEffect(() => {
-    store.spawnRipple = (x, z, splash = 1) => {
+    store.spawnRipple = (x, z, splash = 1, y = FIELD.water) => {
       const i = next.current++ % pool;
       const m = refs.current[i];
-      m.position.set(x, FIELD.water + 0.01, z);
+      m.position.set(x, y + 0.01, z);
       m.visible = true;
       life.current[i] = 1;
       const n = Math.round(4 * splash);
@@ -111,7 +111,8 @@ export function Ripples({ pool = 24, drops = 90 }) {
         const j = nextDrop.current++ % drops;
         const d = dropRefs.current[j], st = dropState.current[j];
         const a = Math.random() * Math.PI * 2, sp = 0.6 + Math.random() * 1.2;
-        d.position.set(x, FIELD.water + 0.05, z);
+        d.position.set(x, y + 0.05, z);
+        st.y = y;
         st.v.set(Math.cos(a) * sp, 1.6 + Math.random() * 1.6 * splash, Math.sin(a) * sp);
         st.alive = true;
         d.visible = true;
@@ -133,7 +134,7 @@ export function Ripples({ pool = 24, drops = 90 }) {
       if (!st.alive) return;
       st.v.y -= 9.8 * dt;
       d.position.addScaledVector(st.v, dt);
-      if (d.position.y < FIELD.water) { st.alive = false; d.visible = false; }
+      if (d.position.y < st.y) { st.alive = false; d.visible = false; }
     });
   });
 

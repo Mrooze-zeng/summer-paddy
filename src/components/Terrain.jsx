@@ -4,9 +4,10 @@ import { FIELD, heightAt, dikeFactor, outsideField, fbm, smoothstep } from '../l
 import { mulberry } from '../lib/palette.js';
 import { LAYOUT } from '../lib/layout.js';
 import { withCloudShadow } from '../lib/cloudShadow.js';
+import { roadQuery, riverQuery, ROAD, RIVER } from '../lib/corridor.js';
 
 function buildTerrainGeometry() {
-  const size = 760, seg = 300;
+  const size = 760, seg = 380;
   const geo = new THREE.PlaneGeometry(size, size, seg, seg);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position;
@@ -17,6 +18,9 @@ function buildTerrainGeometry() {
   const grassA = new THREE.Color('#8db04a');
   const grassB = new THREE.Color('#b8b85a');
   const far = new THREE.Color('#86a3a6'); // 远山偏蓝：空气透视
+  const gravel = new THREE.Color('#a39478');   // 路肩碎石
+  const pebble = new THREE.Color('#a8a293');   // 河岸卵石
+  const riverBed = new THREE.Color('#6b6a55'); // 河床
   const c = new THREE.Color();
   const outside = new THREE.Color();
 
@@ -32,6 +36,12 @@ function buildTerrainGeometry() {
     outside.copy(grassA).lerp(grassB, smoothstep(0.35, 0.7, fbm(x * 0.05, z * 0.05, 3)));
     outside.lerp(far, smoothstep(140, 320, Math.hypot(x, z)));
     c.lerp(outside, out);
+    // 公路路肩、河岸卵石滩、河床
+    const rd = roadQuery(x, z).d;
+    if (rd < ROAD.half + 1.6) c.lerp(gravel, smoothstep(ROAD.half + 1.6, ROAD.half + 0.6, rd));
+    const vd = riverQuery(x, z).d;
+    if (vd < RIVER.half + 2.4) c.lerp(pebble, smoothstep(RIVER.half + 2.4, RIVER.half + 1.2, vd));
+    if (vd < RIVER.half) c.lerp(riverBed, smoothstep(RIVER.half, RIVER.half * 0.4, vd));
     let v = 0.9 + fbm(x * 0.4, z * 0.4, 2) * 0.2;
     // 烘焙的环境光遮蔽：田埂坡脚、树下更暗（比屏幕空间 AO 便宜也更稳定）
     const dk = dikeFactor(x, z);

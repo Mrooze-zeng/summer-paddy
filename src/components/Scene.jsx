@@ -12,6 +12,9 @@ import { Water, Ripples } from './Water.jsx';
 import { Props, Dragonflies } from './Props.jsx';
 import { Wildflowers, Duckweed, Pollen, Butterflies, WireBirds, Bicycle } from './Details.jsx';
 import { Player } from './Player.jsx';
+import { Road, Poplars } from './Road.jsx';
+import { RiverWater, Pebbles, Reeds } from './River.jsx';
+import { Egrets } from './Egrets.jsx';
 import { Effects } from './Effects.jsx';
 
 // 调试：URL 加 ?off=fx,bloom,pollen,butterflies,meadow,flowers,dragonflies 可以关闭对应图层（排查性能时用）
@@ -95,6 +98,14 @@ export function Scene({ riceColors, onRiceCount, quality = 'high' }) {
       {!OFF.has('dragonflies') && <Dragonflies />}
       {!OFF.has('butterflies') && <Butterflies />}
       {!OFF.has('pollen') && <Pollen count={high ? 900 : 400} />}
+
+      {/* 田边的公路、白杨、小河、卵石、芦苇、白鹭 */}
+      <Road />
+      <Poplars />
+      <RiverWater />
+      <Pebbles max={high ? 11000 : 6000} />
+      {!OFF.has('reeds') && <Reeds density={high ? 40 : 16} />}
+      {!OFF.has('egrets') && <Egrets />}
 
       <Player sunRef={sun} />
 

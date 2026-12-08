@@ -1,4 +1,5 @@
 // 世界的共享参数与地形高度函数（地形网格、稻子摆放、角色行走都依赖它）
+import { carve, riverWaterAt } from './corridor.js';
 
 export const FIELD = {
   half: 70,        // 稻田区域半宽（米）
@@ -54,7 +55,8 @@ export function dikeFactor(x, z) {
   return 1 - smoothstep(FIELD.dike * 0.55, FIELD.dike, dikeDistance(x, z));
 }
 
-export function heightAt(x, z) {
+// 基础地形（不含公路和河）
+export function baseHeightAt(x, z) {
   const out = outsideField(x, z);
   // 稻田内部：水田底 + 田埂
   const dk = dikeFactor(x, z);
@@ -64,4 +66,15 @@ export function heightAt(x, z) {
   const hills = 0.35 + fbm(x * 0.03, z * 0.03) * 3.0 * smoothstep(75, 120, r)
     + Math.pow(fbm(x * 0.012 + 7, z * 0.012 - 3, 5), 2.0) * 95 * smoothstep(150, 290, r);
   return inside * (1 - out) + hills * out;
+}
+
+// 最终地形高度：基础地形 + 公路路基 + 河床
+export function heightAt(x, z) {
+  return carve(x, z, baseHeightAt(x, z));
+}
+
+// 某点的水面高度：水田、河里返回水位，其他地方返回 -Infinity
+export function waterLevelAt(x, z) {
+  if (outsideField(x, z) < 0.5) return FIELD.water;
+  return riverWaterAt(x, z);
 }
