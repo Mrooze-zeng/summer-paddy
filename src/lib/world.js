@@ -43,25 +43,59 @@ export function outsideField(x, z) {
   return smoothstep(-1.5, 3.5, d);
 }
 
-// 距最近田埂中心线的距离
+// ---------- 田埂 ----------
+// 田埂不是笔直等宽的：每条整体有一点偏移，沿线缓慢弯曲，宽窄、高低也随位置变化；
+// 十字路口和丁字路口用平滑的 min 圆角过渡。
+function dikeOffset(k, along, axis) {
+  const seed = k * 13.7 + axis * 71.3;
+  return (hash(seed, 1.7) - 0.5) * 1.1 + (noise2(seed, along * 0.045) - 0.5) * 1.3 + (noise2(seed + 5.1, along * 0.19) - 0.5) * 0.22;
+}
+function dikeHalfWidth(k, along, axis) {
+  return FIELD.dike * (0.78 + 0.5 * noise2(k * 5.3 + axis * 19.1, along * 0.11));
+}
+// 到某一组平行田埂的归一化距离（0 = 中心线，1 = 田埂边缘）
+function axisT(v, along, axis) {
+  const c = FIELD.cell, k0 = Math.round(v / c);
+  let best = Infinity;
+  for (let k = k0 - 1; k <= k0 + 1; k++) {
+    const t = Math.abs(v - (k * c + dikeOffset(k, along, axis))) / dikeHalfWidth(k, along, axis);
+    if (t < best) best = t;
+  }
+  return best;
+}
+const sminT = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; };
+
+// 归一化的田埂距离 t：0 = 田埂中线，1 = 田埂边缘，> 1 在水田里
+export function dikeT(x, z) {
+  return Math.max(0, sminT(axisT(x, z, 0), axisT(z, x, 1), 0.5));
+}
+
+// 距最近田埂中心线的距离（按标准宽度 FIELD.dike 换算，方便和 FIELD.dike 比较）
 export function dikeDistance(x, z) {
-  const c = FIELD.cell;
-  const dx = Math.abs(x - Math.round(x / c) * c);
-  const dz = Math.abs(z - Math.round(z / c) * c);
-  return Math.min(dx, dz);
+  return dikeT(x, z) * FIELD.dike;
 }
 
 // 1 = 田埂上，0 = 水田里
 export function dikeFactor(x, z) {
-  return 1 - smoothstep(FIELD.dike * 0.55, FIELD.dike, dikeDistance(x, z));
+  return 1 - smoothstep(0.55, 1, dikeT(x, z));
+}
+
+// 田埂截面高度：圆润的埂顶（中间被踩得略低）、柔和的坡、坡脚一圈泥
+function dikeHeight(x, z) {
+  const t = dikeT(x, z);
+  const body = 1 - smoothstep(0.42, 1.1, t);                           // 0..1 的埂身
+  if (body <= 0) return FIELD.floor + 0.025 * (1 - smoothstep(1.1, 1.5, t));   // 坡脚的泥边
+  const top = FIELD.dikeTop + (noise2(x * 0.13 + 3, z * 0.13 - 7) - 0.5) * 0.12;  // 有高有低
+  const worn = -0.035 * (1 - smoothstep(0.0, 0.35, t));                 // 中间踩出来的小路
+  const bumps = (fbm(x * 1.7, z * 1.7, 2) - 0.5) * 0.06 * body;          // 土块和草根的起伏
+  return FIELD.floor + (top - FIELD.floor) * body + worn * body + bumps;
 }
 
 // 基础地形（不含公路和河）
 export function baseHeightAt(x, z) {
   const out = outsideField(x, z);
   // 稻田内部：水田底 + 田埂
-  const dk = dikeFactor(x, z);
-  const inside = FIELD.floor + (FIELD.dikeTop - FIELD.floor) * dk + (fbm(x * 0.6, z * 0.6, 2) - 0.5) * 0.05;
+  const inside = out < 1 ? dikeHeight(x, z) + (fbm(x * 0.6, z * 0.6, 2) - 0.5) * 0.05 : 0;
   // 稻田外：缓坡草地 → 远处丘陵 → 更远的山
   const r = Math.hypot(x, z);
   const hills = 0.35 + fbm(x * 0.03, z * 0.03) * 3.0 * smoothstep(75, 120, r)
