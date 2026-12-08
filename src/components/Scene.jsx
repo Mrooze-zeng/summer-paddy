@@ -7,7 +7,7 @@ import { Rain, Lightning } from './Weather.jsx';
 import { Input } from '../lib/Input.js';
 import { windUniforms } from '../lib/materials.js';
 import { store } from '../store.js';
-import { Sky, Clouds, Cirrus } from './Sky.jsx';
+import { Sky, Clouds, Cirrus, CloudDeck } from './Sky.jsx';
 import { Terrain, DikeTufts } from './Terrain.jsx';
 import { Rice, Meadow } from './Rice.jsx';
 import { Water, Ripples } from './Water.jsx';
@@ -81,6 +81,7 @@ export function Scene({ season, onRiceCount, quality = 'high' }) {
       <Sky />
       <Cirrus />
       <Clouds />
+      <CloudDeck />
       <Terrain />
 
       {/* 稻田与植被 */}

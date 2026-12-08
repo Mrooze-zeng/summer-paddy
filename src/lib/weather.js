@@ -16,12 +16,19 @@ export const WEATHER_LIST = [
 // overcast：天空和云变灰的程度；cloudDark：云层变暗；sun / hemi：直射光、天光的倍数；
 // fogMix：雾色混向灰白；fogScale：雾的距离倍数（越小越浓）；rain：降水强度；wind：风力倍数；
 // lightning：是否打雷；streak：云层覆盖；cs：云影倍数；stars：星星可见度
+// 云：cloudCount 积云数量（0..1，按随机顺序逐朵显现）；cloudScale 积云大小；cloudFlat 竖向压扁（雨天云层更扁平）；
+// cloudLower 积云下降的高度（米）；tower 远处积雨云塔（雷雨）；deck 整片云层覆盖度；deckH 云层高度
 const PRESETS = {
-  clear:  { overcast: 0,    cloudDark: 0,    sun: 1,    hemi: 1,    fogMix: 0,    fogScale: 1,    rain: 0,   wind: 1,   lightning: 0, streak: 0,   cs: 1,   stars: 1 },
-  cloudy: { overcast: 0.45, cloudDark: 0.25, sun: 0.55, hemi: 1.05, fogMix: 0.2,  fogScale: 0.85, rain: 0,   wind: 1.35, lightning: 0, streak: 0.7, cs: 1.6, stars: 0.3 },
-  rain:   { overcast: 0.85, cloudDark: 0.55, sun: 0.25, hemi: 0.95, fogMix: 0.55, fogScale: 0.45, rain: 0.75, wind: 1.7, lightning: 0, streak: 1,   cs: 0.3, stars: 0 },
-  storm:  { overcast: 1,    cloudDark: 0.8,  sun: 0.12, hemi: 0.8,  fogMix: 0.6,  fogScale: 0.38, rain: 1,   wind: 2.6, lightning: 1, streak: 1,   cs: 0.2, stars: 0 },
-  fog:    { overcast: 0.5,  cloudDark: 0.1,  sun: 0.45, hemi: 1.1,  fogMix: 0.9,  fogScale: 0.13, rain: 0,   wind: 0.4, lightning: 0, streak: 0.4, cs: 0.2, stars: 0 },
+  clear:  { overcast: 0,    cloudDark: 0,    sun: 1,    hemi: 1,    fogMix: 0,    fogScale: 1,    rain: 0,    wind: 1,    lightning: 0, streak: 0,   cs: 1,   stars: 1,
+            cloudCount: 0.42, cloudScale: 0.75, cloudFlat: 1,    cloudLower: 0,   tower: 0, deck: 0,    deckH: 150 },
+  cloudy: { overcast: 0.45, cloudDark: 0.25, sun: 0.55, hemi: 1.05, fogMix: 0.2,  fogScale: 0.85, rain: 0,    wind: 1.35, lightning: 0, streak: 0.7, cs: 1.6, stars: 0.3,
+            cloudCount: 1,    cloudScale: 1.3,  cloudFlat: 0.9,  cloudLower: -22, tower: 0, deck: 0.55, deckH: 135 },
+  rain:   { overcast: 0.85, cloudDark: 0.55, sun: 0.25, hemi: 0.95, fogMix: 0.55, fogScale: 0.45, rain: 0.75, wind: 1.7,  lightning: 0, streak: 1,   cs: 0.3, stars: 0,
+            cloudCount: 1,    cloudScale: 1.5,  cloudFlat: 0.55, cloudLower: -45, tower: 0, deck: 0.85, deckH: 105 },
+  storm:  { overcast: 1,    cloudDark: 0.8,  sun: 0.12, hemi: 0.8,  fogMix: 0.6,  fogScale: 0.38, rain: 1,    wind: 2.6,  lightning: 1, streak: 1,   cs: 0.2, stars: 0,
+            cloudCount: 1,    cloudScale: 1.6,  cloudFlat: 0.75, cloudLower: -40, tower: 1, deck: 1,    deckH: 95 },
+  fog:    { overcast: 0.5,  cloudDark: 0.1,  sun: 0.45, hemi: 1.1,  fogMix: 0.9,  fogScale: 0.13, rain: 0,    wind: 0.4,  lightning: 0, streak: 0.4, cs: 0.2, stars: 0,
+            cloudCount: 0.3,  cloudScale: 1.1,  cloudFlat: 0.6,  cloudLower: -60, tower: 0, deck: 0.6,  deckH: 70 },
 };
 
 export const WEATHER = {

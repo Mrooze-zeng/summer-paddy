@@ -99,6 +99,36 @@ export function Sky() {
 
 // ---------- 积云 ----------
 // 每朵云由一组球体合并成一个网格：底层宽、上层堆高；顶点用噪声扰动成团块状，底部压平。
+// 把一组球团（x, y, z, 半径）合并成一朵云：顶点用噪声扰动成团块状，底部压平
+function puffsToGeometry(puffs, rand, flatBottom = true) {
+  const parts = puffs.map(([x, y, z, r]) => {
+    const g = new THREE.IcosahedronGeometry(1, 3);
+    const pos = g.attributes.position;
+    const seed = rand() * 100;
+    for (let k = 0; k < pos.count; k++) {
+      const vx = pos.getX(k), vy = pos.getY(k), vz = pos.getZ(k);
+      // 团块感：低频 + 高频的凸起
+      const bump = 1 + 0.16 * Math.sin(vx * 3.1 + seed) * Math.sin(vy * 2.7 + seed * 1.3) * Math.sin(vz * 3.3 - seed)
+                     + 0.06 * Math.sin(vx * 9.0 + vz * 7.0 + seed);
+      let wy = y + vy * r * 0.82 * bump;
+      if (flatBottom && wy < 0) wy = wy * 0.06; // 平底
+      pos.setXYZ(k, x + vx * r * bump, wy, z + vz * r * bump);
+    }
+    g.computeVertexNormals();
+    return g;
+  });
+  const merged = mergeGeometries(parts);
+  parts.forEach((p) => p.dispose());
+  // 记录每个顶点在云中的相对高度（0 = 底，1 = 顶），用于底部暗、顶部亮
+  merged.computeBoundingBox();
+  const { min, max } = merged.boundingBox;
+  const h = new Float32Array(merged.attributes.position.count);
+  for (let k = 0; k < h.length; k++) h[k] = (merged.attributes.position.getY(k) - min.y) / (max.y - min.y);
+  merged.setAttribute('aH', new THREE.BufferAttribute(h, 1));
+  return merged;
+}
+
+// 普通积云：底层宽、上层堆高
 function buildCloudGeometry(rand) {
   const puffs = [];
   const width = 40 + rand() * 50;
@@ -114,32 +144,22 @@ function buildCloudGeometry(rand) {
     puffs.push([(rand() - 0.5) * width * 0.55, 10 + rand() * 6, (rand() - 0.5) * 8, r]);
   }
   if (rand() < 0.75) puffs.push([(rand() - 0.5) * width * 0.25, 20 + rand() * 6, 0, 8 + rand() * 5]);
+  return puffsToGeometry(puffs, rand);
+}
 
-  const parts = puffs.map(([x, y, z, r]) => {
-    const g = new THREE.IcosahedronGeometry(1, 3);
-    const pos = g.attributes.position;
-    const seed = rand() * 100;
-    for (let k = 0; k < pos.count; k++) {
-      const vx = pos.getX(k), vy = pos.getY(k), vz = pos.getZ(k);
-      // 团块感：低频 + 高频的凸起
-      const bump = 1 + 0.16 * Math.sin(vx * 3.1 + seed) * Math.sin(vy * 2.7 + seed * 1.3) * Math.sin(vz * 3.3 - seed)
-                     + 0.06 * Math.sin(vx * 9.0 + vz * 7.0 + seed);
-      let wy = y + vy * r * 0.82 * bump;
-      if (wy < 0) wy = 0 + wy * 0.06; // 平底
-      pos.setXYZ(k, x + vx * r * bump, wy, z + vz * r * bump);
-    }
-    g.computeVertexNormals();
-    return g;
-  });
-  const merged = mergeGeometries(parts);
-  parts.forEach((p) => p.dispose());
-  // 记录每个顶点在云中的相对高度（0 = 底，1 = 顶），用于底部暗、顶部亮
-  merged.computeBoundingBox();
-  const { min, max } = merged.boundingBox;
-  const h = new Float32Array(merged.attributes.position.count);
-  for (let k = 0; k < h.length; k++) h[k] = (merged.attributes.position.getY(k) - min.y) / (max.y - min.y);
-  merged.setAttribute('aH', new THREE.BufferAttribute(h, 1));
-  return merged;
+// 积雨云（雷雨时远处出现）：宽厚的云底，一路向上堆成高塔，顶上摊开成铁砧状
+function buildTowerGeometry(rand) {
+  const puffs = [];
+  for (let i = 0; i < 7; i++) puffs.push([(i / 6 - 0.5) * 90, 10, (rand() - 0.5) * 30, 18 + rand() * 6]);   // 云底
+  for (let y = 25; y < 150; y += 14) {                                                                   // 塔身
+    const w = 30 - y * 0.08;
+    for (let k = 0; k < 3; k++) puffs.push([(rand() - 0.5) * w, y + rand() * 6, (rand() - 0.5) * w * 0.6, 16 + rand() * 6]);
+  }
+  for (let i = 0; i < 9; i++) {                                                                          // 铁砧顶
+    const t = i / 8 - 0.5;
+    puffs.push([t * 170 + 20, 160 + Math.abs(t) * -14 + rand() * 4, (rand() - 0.5) * 40, 14 + rand() * 5]);
+  }
+  return puffsToGeometry(puffs, rand);
 }
 
 const cloudVertex = /* glsl */`
@@ -189,22 +209,35 @@ const cloudFragment = /* glsl */`
     #include <colorspace_fragment>
   }`;
 
-export function Clouds({ count = 18 }) {
-  const { clouds, material } = useMemo(() => {
+const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+// 积云会随天气变化：晴天只有零星几朵小云，多云时满天大云，雨天云层压低、变扁、连成一片，
+// 雷雨时远处耸起积雨云塔。数量变化时按每朵云的随机次序逐朵长出 / 消散，而不是突然出现。
+export function Clouds({ count = 28 }) {
+  const { clouds, towers, material } = useMemo(() => {
     const rand = mulberry(7);
     const clouds = Array.from({ length: count }, (_, i) => {
       const ang = rand() * Math.PI * 2;
-      const r = 260 + rand() * 340;
+      const r = 220 + rand() * 380;
       const s = 0.8 + rand() * 0.7;
       return {
         key: i,
         geometry: buildCloudGeometry(rand),
-        pos: [Math.cos(ang) * r, 95 + rand() * 80, Math.sin(ang) * r],
+        x: Math.cos(ang) * r, y: 95 + rand() * 80, z: Math.sin(ang) * r,
         rot: rand() * Math.PI,
-        scale: [s, s * (0.8 + rand() * 0.3), s],
+        s, sy: 0.8 + rand() * 0.3,
         speed: 1.4 + rand() * 1.2,
+        rank: rand(),               // 显现次序：天气的 cloudCount 越大，越多云出现
       };
     });
+    // 积雨云塔：放在远处几个方向，雷雨时才长出来
+    const towers = [0.6, 2.4, 4.3].map((ang, i) => ({
+      key: 't' + i,
+      geometry: buildTowerGeometry(rand),
+      x: Math.cos(ang) * (480 + i * 60), y: 40, z: Math.sin(ang) * (480 + i * 60),
+      rot: rand() * Math.PI, s: 1.1 + rand() * 0.3,
+      speed: 0.6,
+    }));
     const material = new THREE.ShaderMaterial({
       vertexShader: cloudVertex,
       fragmentShader: cloudFragment,
@@ -218,28 +251,121 @@ export function Clouds({ count = 18 }) {
         uMid: { value: PALETTE.skyMid },
       },
     });
-    return { clouds, material };
+    return { clouds, towers, material };
   }, [count]);
 
   useEffect(() => () => {
     clouds.forEach((c) => c.geometry.dispose());
+    towers.forEach((c) => c.geometry.dispose());
     material.dispose();
-  }, [clouds, material]);
+  }, [clouds, towers, material]);
 
-  const group = useRef();
+  const refs = useRef([]);
+  const towerRefs = useRef([]);
   useFrame((_, dt) => {
-    group.current.children.forEach((c, i) => {
-      c.position.x += clouds[i].speed * dt * WU.wind.value;   // 风大时云飘得快
-      if (c.position.x > 700) c.position.x = -700;
+    const w = WEATHER.p, wind = WU.wind.value;
+    clouds.forEach((c, i) => {
+      const m = refs.current[i];
+      if (!m) return;
+      c.x += c.speed * dt * wind;                       // 风大时云飘得快
+      if (c.x > 700) c.x = -700;
+      // 逐朵显现 / 消散：rank 小的先出现
+      const v = ss(c.rank, c.rank + 0.12, w.cloudCount);
+      m.visible = v > 0.01;
+      if (!m.visible) return;
+      const s = c.s * w.cloudScale * (0.35 + 0.65 * v);
+      m.scale.set(s, s * c.sy * w.cloudFlat, s);
+      m.position.set(c.x, c.y + w.cloudLower, c.z);
+    });
+    towers.forEach((c, i) => {
+      const m = towerRefs.current[i];
+      if (!m) return;
+      c.x += c.speed * dt * wind;
+      if (c.x > 760) c.x = -760;
+      const v = w.tower;
+      m.visible = v > 0.01;
+      if (!m.visible) return;
+      // 积雨云从地平线下“长”上来
+      m.scale.set(c.s * (0.6 + 0.4 * v), c.s * v, c.s * (0.6 + 0.4 * v));
+      m.position.set(c.x, c.y - (1 - v) * 40, c.z);
     });
   });
 
   return (
-    <group ref={group}>
-      {clouds.map((c) => (
-        <mesh key={c.key} geometry={c.geometry} material={material} position={c.pos} rotation-y={c.rot} scale={c.scale} />
+    <group>
+      {clouds.map((c, i) => (
+        <mesh key={c.key} ref={(el) => (refs.current[i] = el)} geometry={c.geometry} material={material} rotation-y={c.rot} position={[c.x, c.y, c.z]} />
+      ))}
+      {towers.map((c, i) => (
+        <mesh key={c.key} ref={(el) => (towerRefs.current[i] = el)} geometry={c.geometry} material={material} rotation-y={c.rot} visible={false} />
       ))}
     </group>
+  );
+}
+
+// ---------- 整片云层：晴天没有，多云时是破碎的云块，雨天几乎铺满整个天空，雾天低而薄 ----------
+const deckFragment = /* glsl */`
+  uniform float uTime, uCover, uDark, uWind;
+  uniform vec3 uLit, uShade, uHorizon, uMid;
+  varying vec3 vWorld;
+  float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float n(vec2 p){
+    vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+    return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y);
+  }
+  float fbm(vec2 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 6; i++){ s += a * n(p); p = p * 2.03 + 11.7; a *= 0.5; } return s; }
+  void main(){
+    vec2 p = vWorld.xz * 0.0045 + vec2(uTime * 0.006, uTime * 0.002) * uWind;
+    float base = fbm(p);
+    float detail = fbm(p * 3.1 + 7.0);
+    float d = base * 0.78 + detail * 0.32;
+    // 覆盖度越高，阈值越低，云越连成片
+    float th = mix(0.95, 0.18, uCover);
+    float dens = smoothstep(th, th + 0.28, d);
+    // 厚的地方是灰暗的云底，薄的边缘透光偏亮
+    vec3 col = mix(uLit, uShade, clamp(smoothstep(0.25, 0.95, dens) * 0.85 + uDark * 0.35, 0.0, 1.0));
+    col *= 1.0 - uDark * 0.35 * smoothstep(0.5, 1.0, detail);
+    // 远处融进地平线的天色
+    vec3 dir = normalize(vWorld - cameraPosition);
+    vec3 sky = mix(uHorizon, uMid, smoothstep(0.0, 0.18, dir.y));
+    float dist = length(vWorld.xz - cameraPosition.xz);
+    col = mix(col, sky, smoothstep(250.0, 820.0, dist) * 0.75);
+    float alpha = dens * smoothstep(900.0, 520.0, dist) * clamp(uCover * 4.0, 0.0, 1.0);
+    gl_FragColor = vec4(col, alpha * 0.96);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }`;
+
+export function CloudDeck() {
+  const mesh = useRef();
+  const material = useMemo(() => new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    uniforms: {
+      uTime: { value: 0 }, uCover: { value: 0 }, uDark: { value: 0 }, uWind: { value: 1 },
+      uLit: { value: PALETTE.cloudLit }, uShade: { value: PALETTE.cloudShade },
+      uHorizon: { value: PALETTE.horizon }, uMid: { value: PALETTE.skyMid },
+    },
+    vertexShader: 'varying vec3 vWorld; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: deckFragment,
+  }), []);
+  const windTime = useRef(0);
+  useFrame(({ camera }, dt) => {
+    const w = WEATHER.p;
+    const u = material.uniforms;
+    windTime.current += dt * WU.wind.value;     // 云层飘动速度跟着风
+    u.uTime.value = windTime.current;
+    u.uWind.value = 1;
+    u.uCover.value = w.deck;
+    u.uDark.value = w.cloudDark;
+    mesh.current.visible = w.deck > 0.01;
+    mesh.current.position.set(camera.position.x, w.deckH, camera.position.z);   // 始终罩在头顶
+  });
+  return (
+    <mesh ref={mesh} rotation-x={-Math.PI / 2} material={material} renderOrder={-0.4} frustumCulled={false}>
+      <planeGeometry args={[1900, 1900, 1, 1]} />
+    </mesh>
   );
 }
 
