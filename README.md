@@ -42,6 +42,7 @@ npm run preview    # 预览打包结果
 | ▶ / ⏸ | 时间流动 / 暂停 |
 | 时钟和拖动条 | 显示当前时刻；拖动可以直接跳到任意时刻 |
 | 1× / 10× / 60× | 时间流速：每真实秒走 1 / 10 / 60 游戏分钟（1× 时一天约 24 分钟） |
+| 画风 经典 / 插画 | 切换画面风格（约 1.5 秒平滑过渡），见下方“画风” |
 | 画质 高 / 低 | 高：后期处理 + 2048 阴影 + 更密的植被；低：适合手机和集显（触屏设备默认低画质） |
 | 🔊 环境音 | 开关实时合成的环境音 |
 
@@ -53,6 +54,7 @@ npm run preview    # 预览打包结果
 | `time` | 初始时刻：0～24 的数字，或 `dawn` / `morning` / `noon` / `afternoon` / `dusk` / `night` / `midnight` | `?time=18.4`、`?time=night` |
 | `speed` | 初始时间流速（游戏分钟 / 秒，`0` 为暂停） | `?speed=60` |
 | `weather` | 初始天气：`clear` / `cloudy` / `rain` / `storm` / `fog` / `auto` | `?weather=storm` |
+| `style` | 初始画风：`classic` / `painterly` | `?style=painterly` |
 | `spawn` | 出生位置 `x,z`（米） | `?spawn=-84,40` 公路上，`?spawn=-97,-16` 河边 |
 | `off` | 关闭图层，逗号分隔（排查性能用） | `?off=fx,bloom,meadow,reeds` |
 
@@ -136,6 +138,20 @@ npm run preview    # 预览打包结果
 
 冬天选“雨”会下大雪，选“雷雨”是暴雪（雪花更密、更大、落得更快）。
 
+### 画风
+
+| | 经典 | 插画 |
+| --- | --- | --- |
+| 明暗 | 清晰的三阶卡通色块 | 柔和的渐变，暗部更亮，像水彩薄涂 |
+| 光照 | 阳光强、阴影清楚 | 天光更强、阳光稍弱，阴影浅而柔；地面反光带暖色 |
+| 笔触 | — | 画面变成一块块柔和的色块、边缘保持清楚（简化的 Kuwahara 滤镜）；远处笔触更大，有一点景深般的柔化 |
+| 调色 | 暖色调、轻微提饱和 | 在此基础上整体更暖，暗部偏一点紫，高光偏奶油色，对比略放平，叠一层很淡的纸纹 |
+| 植被 | — | 草地多一半、草更高更蓬、随风起伏更大；颜色更统一，根部阴影更浅，叶片带一点暖色透光 |
+| 造型 | 低多边形树冠、明显的描边 | 树冠和灌木是平滑的圆球；人物描边变细；收起路边里程桩，画面更干净 |
+| 辉光 | 正常 | 更柔更散 |
+
+低画质下插画风格只做调色和纸纹，不做笔触滤镜，手机也跑得动。
+
 ### 四季
 
 | | 春 | 夏 | 秋 | 冬 |
@@ -187,10 +203,11 @@ src/
     Egrets.jsx           <Egrets> 白鹭：站立 / 啄食 / 被惊飞 / 飞越
     Character.jsx        <Character> 原创角色和四季衣着（OUTFITS），通过 ref 暴露 animate(dt, state)
     Player.jsx           <Player> 移动 / 跳跃 / 碰撞 / 蹚水 / 冰面行走，第三人称相机，阴影相机跟随
-    Effects.jsx          后期处理：辉光、色调映射、暖色调色、暗角、颗粒、SMAA
+    Effects.jsx          后期处理：辉光、色调映射、暖色调色、插画风格（笔触、调色、纸纹）、暗角、颗粒、SMAA；<EffectsLite> 低画质的插画调色
   lib/
     world.js             全局参数（稻田尺寸、水位）、地形高度 heightAt()、水位 waterLevelAt()、脚下表面 surfaceAt()
     corridor.js          公路和小河的中心线、路基 / 河床 / 河谷挖填、最近点查询、带状网格生成
+    style.js             画风系统：当前画风、平滑过渡的 uniform SY.k、经典 / 插画两套卡通明暗渐变、描边粗细、useStyle() 订阅
     forest.js            山林的摆放数据（树林密度噪声、树种按海拔分布、林缘灌木、碰撞体）
     layout.js            物件摆放数据和碰撞体（树、小屋、电线杆、白杨、里程桩）
     palette.js           全场景共享配色 PALETTE、时间数值 TOD、主光 / 太阳 / 月亮方向、可复现随机数
@@ -246,6 +263,9 @@ src/
 | 人物动作幅度和缓动速度 | `Character.jsx` 的 `animate()`（`k(…)` 里的数字越大跟得越紧） |
 | 公路和小河的走向、宽度 | `src/lib/corridor.js` 的 `ROAD_POINTS`、`RIVER_POINTS`、`ROAD`、`RIVER` |
 | 河谷宽窄、谷坡陡缓、河道最大坡度 | `src/lib/corridor.js` 的 `VALLEY`（`slope` 谷坡起始坡度、`curve` 变陡速度、`maxGrade` 河道纵坡） |
+| 插画风格的笔触、调色、纸纹 | `src/components/Effects.jsx` 的 `painterlyShader` |
+| 插画风格的明暗渐变 | `src/lib/style.js` 的 `TOON_SOFT`、`CHAR_SOFT` |
+| 插画风格的光照、雾 | `src/components/Scene.jsx` 里 `SY.k` 相关的几行 |
 | 山林疏密和范围 | `src/lib/forest.js` 的 `FOREST_PARAMS`（`spacing` 间距、`inner` / `full` 起止范围）和 `forestDensity` |
 | 稻田尺寸、水位 | `src/lib/world.js` 的 `FIELD` |
 | 田埂弯曲程度、宽窄、埂顶起伏 | `src/lib/world.js` 的 `dikeOffset`、`dikeHalfWidth`、`dikeHeight`；颜色在 `src/components/Terrain.jsx` |

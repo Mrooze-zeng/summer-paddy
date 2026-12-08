@@ -1,7 +1,8 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { useStyle } from '../lib/style.js';
 import { TOON_GRADIENT } from '../lib/materials.js';
 import { withSnow } from '../lib/seasonShader.js';
 import { SU } from '../lib/seasons.js';
@@ -40,9 +41,12 @@ function forestMaterial(color, { canopy = false } = {}) {
 }
 
 // ---------- 几何 ----------
-const blob = (r, x, y, z, sy = 1) => {
-  const g = new THREE.IcosahedronGeometry(r, 0);
+// smooth：插画风格下用顶点法线平滑的圆球（面数不变，只是明暗过渡变圆润）
+const blob = (r, x, y, z, sy = 1, smooth = false) => {
+  let g = new THREE.IcosahedronGeometry(r, smooth ? 1 : 0);
+  if (smooth) { g.deleteAttribute('normal'); g.deleteAttribute('uv'); g = mergeVertices(g); }
   g.scale(1, sy, 1); g.translate(x, y, z);
+  if (smooth) { g.computeVertexNormals(); g = g.toNonIndexed(); }
   return g;
 };
 function broadTrunk() {
@@ -50,8 +54,8 @@ function broadTrunk() {
   g.translate(0, 1.2, 0);
   return g;
 }
-function broadCanopy() {
-  return mergeGeometries([blob(1.55, 0, 3.3, 0, 0.9), blob(1.1, 0.85, 2.75, 0.3), blob(1.15, -0.75, 2.85, -0.45), blob(0.95, 0.1, 4.2, -0.2)]);
+function broadCanopy(smooth) {
+  return mergeGeometries([blob(1.55, 0, 3.3, 0, 0.9, smooth), blob(1.1, 0.85, 2.75, 0.3, 1, smooth), blob(1.15, -0.75, 2.85, -0.45, 1, smooth), blob(0.95, 0.1, 4.2, -0.2, 1, smooth)]);
 }
 function coniferGeom() {
   const cone = (r, h, y) => { const g = new THREE.ConeGeometry(r, h, 7); g.translate(0, y, 0); return g; };
@@ -66,8 +70,8 @@ function coniferGeom() {
   });
   return mergeGeometries(parts.map((g) => g.toNonIndexed()));
 }
-function shrubGeom() {
-  return mergeGeometries([blob(1, 0, 0.45, 0, 0.62), blob(0.7, 0.75, 0.35, 0.2, 0.6), blob(0.6, -0.6, 0.3, -0.35, 0.65)]);
+function shrubGeom(smooth) {
+  return mergeGeometries([blob(1, 0, 0.45, 0, 0.62, smooth), blob(0.7, 0.75, 0.35, 0.2, 0.6, smooth), blob(0.6, -0.6, 0.3, -0.35, 0.65, smooth)]);
 }
 
 // 把一组实例写进 InstancedMesh
@@ -88,7 +92,7 @@ function fill(mesh, items, { colorize = true } = {}) {
 
 function Instances({ geometry, material, items, colorize = true, castShadow = false }) {
   const ref = useRef();
-  useLayoutEffect(() => { if (ref.current && items.length) fill(ref.current, items, { colorize }); }, [items, colorize]);
+  useLayoutEffect(() => { if (ref.current && items.length) fill(ref.current, items, { colorize }); }, [items, colorize, geometry]);
   if (!items.length) return null;
   return <instancedMesh ref={ref} args={[geometry, material, items.length]} castShadow={castShadow} receiveShadow />;
 }
@@ -107,7 +111,8 @@ export function Forest({ quality = 'high' }) {
     };
   }, [high]);
 
-  const geo = useMemo(() => ({ trunk: broadTrunk(), canopy: broadCanopy(), conifer: coniferGeom(), shrub: shrubGeom() }), []);
+  const smooth = useStyle() === 'painterly';
+  const geo = useMemo(() => ({ trunk: broadTrunk(), canopy: broadCanopy(smooth), conifer: coniferGeom(), shrub: shrubGeom(smooth) }), [smooth]);
   const mats = useMemo(() => {
     const conifer = forestMaterial('#3d6a3a');
     conifer.vertexColors = true;

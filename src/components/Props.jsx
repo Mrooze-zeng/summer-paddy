@@ -10,6 +10,8 @@ import { SU, SEASON } from '../lib/seasons.js';
 import { WEATHER } from '../lib/weather.js';
 import { TOD } from '../lib/palette.js';
 import { withSnow } from '../lib/seasonShader.js';
+import { useStyle } from '../lib/style.js';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // ---------- 树 ----------
 // 三种树冠颜色各一个材质，颜色和大小每帧从季节参数同步（春天其中一种变成粉色花树）
@@ -17,7 +19,20 @@ const LEAVES = ['#5f9a34', '#78ad42', '#4f8a2e'];
 const CANOPY = Object.fromEntries(LEAVES.map((c) => [c, swaying(new THREE.MeshToonMaterial({ color: c, gradientMap: TOON_GRADIENT }), 0.14, SU.leaf)]));
 const BARK = toon('#6b4a2f');
 
+// 树冠几何：经典 = 多面体（棱角分明的低多边形）；插画 = 更圆的平滑球体（顶点法线平滑，明暗过渡柔和）
+const blobGeoCache = new Map();
+function blobGeo(r, smooth) {
+  const key = r.toFixed(3) + smooth;
+  if (!blobGeoCache.has(key)) {
+    let g = new THREE.IcosahedronGeometry(r, smooth ? 2 : 1);
+    if (smooth) { g.deleteAttribute('normal'); g.deleteAttribute('uv'); g = mergeVertices(g); g.computeVertexNormals(); }
+    blobGeoCache.set(key, g);
+  }
+  return blobGeoCache.get(key);
+}
+
 function Tree({ x, y, z, scale, rot, seed }) {
+  const smooth = useStyle() === 'painterly';
   const blobs = useMemo(() => {
     const rand = mulberry(seed * 97);
     const n = 4 + Math.floor(rand() * 3);
@@ -51,8 +66,7 @@ function Tree({ x, y, z, scale, rot, seed }) {
         </group>
       ))}
       {blobs.map((b, i) => (
-        <mesh key={i} position={b.pos} castShadow receiveShadow userData={{ canopy: true }}>
-          <icosahedronGeometry args={[b.r, 1]} />
+        <mesh key={i} position={b.pos} geometry={blobGeo(b.r, smooth)} castShadow receiveShadow userData={{ canopy: true }}>
           <primitive object={CANOPY[b.color]} attach="material" />
         </mesh>
       ))}

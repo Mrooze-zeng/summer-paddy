@@ -18,7 +18,8 @@ import { Player } from './Player.jsx';
 import { Road, Poplars } from './Road.jsx';
 import { RiverWater, Pebbles, Reeds } from './River.jsx';
 import { Egrets } from './Egrets.jsx';
-import { Effects } from './Effects.jsx';
+import { Effects, EffectsLite } from './Effects.jsx';
+import { SY, stepStyle, useStyle } from '../lib/style.js';
 
 // 调试：URL 加 ?off=fx,bloom,pollen,butterflies,meadow,flowers,dragonflies 可以关闭对应图层（排查性能时用）
 export const OFF = new Set((new URLSearchParams(location.search).get('off') || '').split(','));
@@ -29,6 +30,7 @@ export function Scene({ season, onRiceCount, quality = 'high' }) {
   const hemi = useRef();
   const scene = useThree((s) => s.scene);
   const high = quality === 'high';
+  const painterly = useStyle() === 'painterly';
 
   // 输入绑定在画布上
   useEffect(() => {
@@ -43,15 +45,20 @@ export function Scene({ season, onRiceCount, quality = 'high' }) {
     windUniforms.uWindAmp.value = WU.wind.value;   // 天气决定风力（树冠摆动幅度）
     // 24 小时 / 季节 / 天气：配色在 timeOfDay 里统一计算，这里同步灯光和雾
     stepTimeOfDay(Math.min(dt, 0.1));
+    stepStyle(Math.min(dt, 0.1));
+    // 插画风格：天光更强、直射光稍弱 → 阴影更浅更柔；远处多一层暖色的空气感
+    const k = SY.k.value;
     sun.current.color.copy(PALETTE.sunLight);
-    sun.current.intensity = TOD.sunIntensity;
+    sun.current.intensity = TOD.sunIntensity * (1 - 0.18 * k);
+    sun.current.shadow.radius = 4 + 6 * k;
     hemi.current.color.copy(PALETTE.hemiSky);
     hemi.current.groundColor.copy(PALETTE.hemiGround);
-    hemi.current.intensity = TOD.hemiIntensity;
+    if (k > 0) hemi.current.groundColor.lerp(PALETTE.sunLight, 0.25 * k);   // 地面反光带一点阳光的暖色
+    hemi.current.intensity = TOD.hemiIntensity * (1 + 0.28 * k);
     if (scene.fog) {
       scene.fog.color.copy(PALETTE.fog);
-      scene.fog.near = TOD.fogNear;
-      scene.fog.far = TOD.fogFar;
+      scene.fog.near = TOD.fogNear * (1 - 0.12 * k);
+      scene.fog.far = TOD.fogFar * (1 - 0.05 * k);
     }
   });
 
@@ -87,7 +94,7 @@ export function Scene({ season, onRiceCount, quality = 'high' }) {
 
       {/* 稻田与植被 */}
       <Rice step={high ? 0.5 : 0.62} onCount={onRiceCount} />
-      {!OFF.has('meadow') && <Meadow count={high ? 60000 : 22000} />}
+      {!OFF.has('meadow') && <Meadow key={painterly ? 'p' : 'c'} count={(high ? 60000 : 22000) * (painterly ? 1.5 : 1)} />}
       <DikeTufts />
       {!OFF.has('flowers') && <Wildflowers count={high ? 5000 : 2500} />}
 
@@ -120,6 +127,7 @@ export function Scene({ season, onRiceCount, quality = 'high' }) {
       <Player sunRef={sun} season={season} />
 
       {high && !OFF.has('fx') && <Effects />}
+      {!high && painterly && !OFF.has('fx') && <EffectsLite />}
     </>
   );
 }

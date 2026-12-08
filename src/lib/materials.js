@@ -1,13 +1,8 @@
 import * as THREE from 'three';
+import { TOON_RAMP, CHAR_RAMP, onStyleOutline } from './style.js';
 
-// 三阶色调的渐变贴图：让模型呈现插画式的柔和明暗分层
-export const TOON_GRADIENT = (() => {
-  const data = new Uint8Array([90, 90, 90, 255, 175, 175, 175, 255, 255, 255, 255, 255]);
-  const tex = new THREE.DataTexture(data, 3, 1, THREE.RGBAFormat);
-  tex.minFilter = tex.magFilter = THREE.NearestFilter;
-  tex.needsUpdate = true;
-  return tex;
-})();
+// 卡通明暗渐变：由画风系统管理（经典 = 三阶色块，插画 = 柔和过渡），切换画风时原地改写
+export const TOON_GRADIENT = TOON_RAMP;
 
 const cache = new Map();
 export function toon(color, opts = {}) {
@@ -51,20 +46,7 @@ export function faceHeading(obj, prevPos) {
 
 // ---------- 角色材质 ----------
 // 柔和的明暗渐变（线性插值、暗部抬亮），比三阶色块更像手绘插画，不会显得生硬
-export const SOFT_GRADIENT = (() => {
-  const n = 32, data = new Uint8Array(n * 4);
-  for (let i = 0; i < n; i++) {
-    const t = i / (n - 1);
-    // 暗部 0.68 → 亮部 1.0，中间一段柔和过渡，保留一点插画式的分界
-    const s = t < 0.35 ? 0 : t > 0.65 ? 1 : (t - 0.35) / 0.3;
-    const v = Math.round(255 * (0.68 + 0.32 * s * s * (3 - 2 * s)));
-    data.set([v, v, v, 255], i * 4);
-  }
-  const tex = new THREE.DataTexture(data, n, 1, THREE.RGBAFormat);
-  tex.minFilter = tex.magFilter = THREE.LinearFilter;
-  tex.needsUpdate = true;
-  return tex;
-})();
+export const SOFT_GRADIENT = CHAR_RAMP;
 
 // 柔和明暗 + 暖色漫反射补光（暗部不发灰）+ 宽而淡的轮廓光
 const charCache = new Map();
@@ -116,6 +98,7 @@ export function outlineFor(color, width = 0.0065) {
     vertexShader: OUTLINE_VERT,
     fragmentShader: OUTLINE_FRAG,
   });
+  onStyleOutline((k) => { m.uniforms.uWidth.value = width * k; });   // 插画风格下描边变细
   outlineCache.set(key, m);
   return m;
 }

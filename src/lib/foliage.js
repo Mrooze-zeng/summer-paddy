@@ -3,6 +3,7 @@ import { sunDir, PALETTE, TOD } from './palette.js';
 import { CLOUD_SHADOW_GLSL } from './cloudShadow.js';
 import { SU } from './seasons.js';
 import { WU } from './weather.js';
+import { SY } from './style.js';
 
 // 稻子和草地共用的叶片着色器：风、阵风稻浪、角色推开、逆光透光
 const vertexShader = /* glsl */`
@@ -17,6 +18,7 @@ const vertexShader = /* glsl */`
   uniform float uGlowMix;
   uniform float uGrow, uDensity, uDroop;   // 季节：高度、显示比例、下垂
   uniform float uWind;                     // 天气：风力倍数
+  uniform float uStyle;                    // 画风：0 经典，1 插画
   varying float vT;
   varying float vHue;
   varying float vGust;
@@ -31,7 +33,8 @@ const vertexShader = /* glsl */`
     vec3 p = position * aParams.y;
     // 季节生长：高度按 uGrow 缩放；秋天稻穗沉，叶尖向外下垂
     float tt = aT * aT;
-    p.y *= uGrow;
+    p.y *= uGrow * (1.0 + 0.18 * uStyle);   // 插画风格：草更高更蓬
+    p.xz *= 1.0 + 0.15 * uStyle;
     p.xz *= mix(0.6, 1.0, clamp(uGrow, 0.0, 1.0)) * (1.0 + uDroop * tt * 1.2);
     p.y -= uDroop * 0.3 * tt * aT * aParams.y * uGrow;
     p.xz = mat2(c, -s, s, c) * p.xz;
@@ -45,7 +48,7 @@ const vertexShader = /* glsl */`
                   + sin(uTime * 7.3 + aOffset.z * 2.9) * 0.03 * max(uWind - 1.0, 0.0);   // 大风时叶子抖得更碎
     float k = aT * aT;
     float wa = min(uWind, 2.2);
-    float bend = k * (0.12 * wa + gust * 0.55 * mix(1.0, wa, 0.8) + flutter * wa) * uStiff;
+    float bend = k * (0.12 * wa + gust * 0.55 * mix(1.0, wa, 0.8) + flutter * wa) * uStiff * (1.0 + 0.3 * uStyle);   // 插画风格：随风起伏更大更柔
     world.xz += uWindDir * bend;
     world.y -= bend * bend * 0.35;
 
@@ -73,6 +76,7 @@ const fragmentShader = /* glsl */`
   uniform float uTime;
   uniform float uSnow;
   uniform float uGlowMix;
+  uniform float uStyle;
   varying vec2 vXZ;
   varying float vT;
   varying float vHue;
@@ -84,9 +88,11 @@ const fragmentShader = /* glsl */`
   void main(){
     vec3 col = mix(uBase, uMid, smoothstep(0.0, 0.55, vT));
     col = mix(col, uTip, smoothstep(0.5, 1.0, vT) * (0.45 + vHue * 0.5));
-    col *= 0.85 + vHue * 0.25;
-    col += uSun * vGust * vT * 0.22;                     // 稻浪亮色波纹
-    col *= mix(0.42, 1.0, smoothstep(0.0, 0.35, vT));    // 根部遮蔽
+    col *= mix(0.85 + vHue * 0.25, 0.95 + vHue * 0.1, uStyle);   // 插画风格：每丛之间颜色差异小，成片更统一
+    col += uSun * vGust * vT * mix(0.22, 0.32, uStyle);  // 稻浪亮色波纹
+    col *= mix(mix(0.42, 0.68, uStyle), 1.0, smoothstep(0.0, 0.35, vT));    // 根部遮蔽（插画风格更浅）
+    // 插画风格：叶片整体带一点暖色的透光感，不只在逆光时
+    col += uGlow * uStyle * 0.06 * vT;
     col = mix(col, vec3(0.92, 0.94, 0.97), uSnow * smoothstep(0.25, 0.95, vT) * (0.55 + vHue * 0.3)); // 冬天叶尖积雪
     // 逆光透光：叶尖发出暖色的光（亮度 > 1，交给辉光处理）
     float shade = cloudShadow(vXZ, uTime);
@@ -129,6 +135,7 @@ export function createFoliageMaterial({ stiff = 1, kind = 'rice' } = {}) {
     ...SU[kind],
     uSnow: SU.snow,
     uWind: WU.wind,
+    uStyle: SY.k,
   });
   return material;
 }

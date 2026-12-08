@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useStyle } from '../lib/style.js';
 import { useFrame } from '@react-three/fiber';
 import { SU } from '../lib/seasons.js';
 import { WEATHER } from '../lib/weather.js';
@@ -97,11 +98,13 @@ function RoadPosts() {
     });
     body.current.instanceMatrix.needsUpdate = cap.current.instanceMatrix.needsUpdate = true;
   }, [posts]);
+  // 插画风格下画面更干净：收起这些细碎的小物件
+  const clean = useStyle() === 'painterly';
   return (
-    <>
+    <group visible={!clean}>
       <instancedMesh ref={body} args={[geos.b, toon('#f1eee6'), posts.length]} castShadow />
       <instancedMesh ref={cap} args={[geos.c, toon('#c8352b'), posts.length]} />
-    </>
+    </group>
   );
 }
 
