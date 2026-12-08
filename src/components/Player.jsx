@@ -1,4 +1,5 @@
 import { useMemo, useRef } from 'react';
+import { getForest } from '../lib/forest.js';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { heightAt, waterLevelAt, surfaceAt } from '../lib/world.js';
@@ -9,6 +10,8 @@ import { Character } from './Character.jsx';
 
 const GRAVITY = 16;
 const WALK = 4.2, RUN = 7.2, WADE = 0.62;
+// 稻田里的树、小屋等 + 山脚的树林（树林只取角色能走到的范围）
+const COLLIDERS = [...LAYOUT.colliders, ...getForest().colliders];
 const LIMIT = 170;
 
 // 角色移动 + 跳跃 + 碰撞，第三人称相机跟随，阳光阴影相机跟随
@@ -66,7 +69,7 @@ export function Player({ sunRef, season }) {
     p.pos.addScaledVector(p.vel, dt);
 
     // ---------- 碰撞 ----------
-    for (const c of LAYOUT.colliders) {
+    for (const c of COLLIDERS) {
       const ox = p.pos.x - c.x, oz = p.pos.z - c.z;
       const d = Math.hypot(ox, oz), min = c.r + 0.3;
       if (d < min && d > 1e-4) { p.pos.x = c.x + (ox / d) * min; p.pos.z = c.z + (oz / d) * min; }

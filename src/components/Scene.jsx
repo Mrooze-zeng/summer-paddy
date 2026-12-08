@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { Forest } from './Forest.jsx';
 import { useFrame, useThree } from '@react-three/fiber';
 import { PALETTE, TOD } from '../lib/palette.js';
 import { stepTimeOfDay } from '../lib/timeOfDay.js';
@@ -97,6 +98,7 @@ export function Scene({ season, onRiceCount, quality = 'high' }) {
 
       {/* 物件与生物 */}
       <Props />
+      {!OFF.has('forest') && <Forest quality={quality} />}
       <Bicycle />
       <WireBirds />
       {!OFF.has('dragonflies') && <Dragonflies />}

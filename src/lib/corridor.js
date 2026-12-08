@@ -6,6 +6,10 @@ import { baseHeightAt } from './world.js';
 
 export const ROAD = { half: 3.5, shoulder: 3.2 };            // 路面半宽、路肩过渡宽度
 export const RIVER = { half: 3.0, bank: 3.6, depth: 0.85 };   // 河面半宽、河岸过渡宽度、河心深度
+// 河谷：河岸外的山坡被削成逐渐变陡的谷坡，河流穿过山区时不再是两侧的悬崖
+//   floor：谷底平缓滩地宽度　slope：谷坡起始坡度　curve：坡度随距离增加的速度　reach：河谷最远影响范围
+//   maxGrade：河道最大纵坡（避免在山里变成滑梯一样的陡坡）
+export const VALLEY = { floor: 2.5, slope: 0.3, curve: 0.004, reach: 130, maxGrade: 0.025 };
 
 const ROAD_POINTS = [
   [-86, 380], [-86, 220], [-86, 80], [-87, -50], [-93, -130], [-112, -200],
@@ -20,7 +24,7 @@ const RIVER_POINTS = [
 const STEP = 2;      // 采样间距（米）
 const CELL = 16;     // 空间网格大小
 
-function buildPath(points, { smoothWindow, offset, monotonic }) {
+function buildPath(points, { smoothWindow, offset, monotonic, sample = baseHeightAt, maxGrade = 0 }) {
   const curve = new THREE.CatmullRomCurve3(points.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal');
   const n = Math.ceil(curve.getLength() / STEP);
   const pts = curve.getSpacedPoints(n);
@@ -29,7 +33,7 @@ function buildPath(points, { smoothWindow, offset, monotonic }) {
   pts.forEach((p, i) => {
     xs[i] = p.x; zs[i] = p.z;
     s[i] = i === 0 ? 0 : s[i - 1] + Math.hypot(p.x - pts[i - 1].x, p.z - pts[i - 1].z);
-    raw[i] = baseHeightAt(p.x, p.z);
+    raw[i] = sample(p.x, p.z);
   });
   // 高度曲线：多次滑动平均，让路基 / 水面平缓起伏
   for (let pass = 0; pass < 3; pass++) {
@@ -48,6 +52,10 @@ function buildPath(points, { smoothWindow, offset, monotonic }) {
   for (let i = 0; i < raw.length; i++) {
     h[i] = raw[i] + offset;
     if (monotonic && i > 0) h[i] = Math.min(h[i], h[i - 1] - 0.0005); // 河水只往下游流
+  }
+  // 限制纵坡：从下游往上游推，每米最多抬高 maxGrade
+  if (maxGrade > 0) {
+    for (let i = h.length - 2; i >= 0; i--) h[i] = Math.min(h[i], h[i + 1] + maxGrade * (s[i + 1] - s[i]));
   }
   return { xs, zs, s, h, length: s[s.length - 1], grid: null, reach: 0 };
 }
@@ -69,13 +77,18 @@ function buildGrid(path, reach) {
   path.reach = reach;
 }
 
-let road = null, river = null;
+let road = null, river = null, riverCoarse = null;
 function init() {
   if (road) return;
-  road = buildPath(ROAD_POINTS, { smoothWindow: 14, offset: 0.12, monotonic: false });
-  river = buildPath(RIVER_POINTS, { smoothWindow: 10, offset: -0.95, monotonic: true });
-  buildGrid(road, ROAD.half + ROAD.shoulder + 6);
+  // 先有河和河谷，再让公路贴着削过的谷坡走（否则公路会架在悬空的路基上）
+  river = buildPath(RIVER_POINTS, { smoothWindow: 10, offset: -0.95, monotonic: true, maxGrade: VALLEY.maxGrade });
   buildGrid(river, RIVER.half + RIVER.bank + 10);
+  // 河谷影响范围很大，用每 10 米一段的粗略折线单独建网格，查询更快
+  const every = 5, pick = (a) => Float32Array.from({ length: Math.ceil(a.length / every) + 1 }, (_, k) => a[Math.min(k * every, a.length - 1)]);
+  riverCoarse = { xs: pick(river.xs), zs: pick(river.zs), s: pick(river.s), h: pick(river.h), grid: null, reach: 0 };
+  buildGrid(riverCoarse, VALLEY.reach);
+  road = buildPath(ROAD_POINTS, { smoothWindow: 14, offset: 0.12, monotonic: false, sample: (x, z) => carveRiver(x, z, baseHeightAt(x, z)) });
+  buildGrid(road, ROAD.half + ROAD.shoulder + 6);
 }
 
 // 最近点查询：返回到中心线的距离、该处中心线高度、沿线距离 s、切线方向和左右侧
@@ -103,7 +116,7 @@ function query(path, x, z, out = result) {
   return out;
 }
 
-const rq = { ...result }, vq = { ...result };
+const rq = { ...result }, vq = { ...result }, cq = { ...result };
 export function roadQuery(x, z) { init(); return query(road, x, z, rq); }
 export function riverQuery(x, z) { init(); return query(river, x, z, vq); }
 export function getRoadPath() { init(); return road; }
@@ -111,10 +124,20 @@ export function getRiverPath() { init(); return river; }
 
 const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-// 在基础地形上挖出河床、填平路基
-export function carve(x, z, h) {
-  init();
-  const v = query(river, x, z, vq);
+// 平滑的 min：两个高度接近时圆滑过渡，不留折痕
+const smin = (a, b, k) => { const t = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - t * t * k * 0.25; };
+
+// 河谷 + 河岸 + 河床
+function carveRiver(x, z, h) {
+  let v = query(river, x, z, vq);
+  if (v.d === Infinity) v = query(riverCoarse, x, z, cq);
+  if (v.d < VALLEY.reach) {
+    // 河谷剖面：卵石河岸 → 平缓滩地 → 越来越陡的谷坡；比它高的山体被削到剖面上
+    const t = Math.max(0, v.d - RIVER.half - RIVER.bank - VALLEY.floor);
+    const profile = v.h + 0.05 + 0.22 * Math.min(Math.max(v.d - RIVER.half, 0), RIVER.bank) + VALLEY.slope * t + VALLEY.curve * t * t;
+    const k = ss(VALLEY.reach, VALLEY.reach - 20, v.d);
+    h = h + (smin(h, profile, 1.5) - h) * k;
+  }
   if (v.d < RIVER.half + RIVER.bank) {
     if (v.d < RIVER.half) {
       const k = v.d / RIVER.half;
@@ -124,6 +147,13 @@ export function carve(x, z, h) {
       h = h + (bank - h) * ss(RIVER.half + RIVER.bank, RIVER.half, v.d);
     }
   }
+  return h;
+}
+
+// 在基础地形上挖出河谷、河床，填平路基
+export function carve(x, z, h) {
+  init();
+  h = carveRiver(x, z, h);
   const r = query(road, x, z, rq);
   if (r.d < ROAD.half + ROAD.shoulder) {
     const target = r.h - 0.06;                                        // 路面网格盖在它上面

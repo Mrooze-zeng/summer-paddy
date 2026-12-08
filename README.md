@@ -56,7 +56,7 @@ npm run preview    # 预览打包结果
 | `spawn` | 出生位置 `x,z`（米） | `?spawn=-84,40` 公路上，`?spawn=-97,-16` 河边 |
 | `off` | 关闭图层，逗号分隔（排查性能用） | `?off=fx,bloom,meadow,reeds` |
 
-`off` 可选值：`fx`（全部后期）、`bloom`（辉光）、`meadow`（草地）、`flowers`（野花）、`reeds`（芦苇）、`pollen`（飘浮粒子）、`rain`（雨丝）、`butterflies`、`dragonflies`、`egrets`。
+`off` 可选值：`fx`（全部后期）、`bloom`（辉光）、`meadow`（草地）、`flowers`（野花）、`reeds`（芦苇）、`pollen`（飘浮粒子）、`rain`（雨丝）、`butterflies`、`dragonflies`、`egrets`、`forest`（山林）。
 
 参数可以组合，例如 `?season=autumn&time=dusk&weather=cloudy&spawn=-84,40`。
 
@@ -73,9 +73,15 @@ npm run preview    # 预览打包结果
 ### 公路、白杨、小河
 - 稻田西侧一条柏油路：沥青颗粒、车轮磨痕、裂缝补丁、白色边线和虚线中线、碎石路肩、红顶里程桩。从身后沿田边经过，再蜿蜒爬上远山，通向太阳落下的方向
 - 路两旁成排的白杨：白色树皮带深色“眼睛”疤痕，窄长树冠随风抖动
-- 公路旁一条小河从山里流出来：顺流移动的波纹、岸边白沫、天空倒影，浅处能看见河底卵石
+- 公路旁一条小河从山里流出来：顺流移动的波纹、岸边白沫、天空倒影，浅处能看见河底卵石。河道坡度平缓，穿过山区时两岸是逐渐抬升的河谷，而不是陡峭的悬崖
 - 两岸鹅卵石河沿和一丛丛芦苇，芦花在逆光里发亮
 - 可以走上公路，也可以蹚进河里
+
+### 山林
+- 山坡上几千棵阔叶树、针叶树和一丛丛灌木：一片片树林中间夹着林间空地，离稻田越远越密，海拔越高针叶树越多
+- 阔叶树随季节变色（春天夹着粉色花树，秋天橙红黄，冬天落叶后只剩灰褐的枝梢），针叶树四季常绿，冬天全部积雪
+- 远处的树和山一样渐渐偏蓝灰（空气透视），树林下的地面也更暗，远看能分出林地和草坡
+- 山脚的树有碰撞，角色走不进树干
 
 ### 白鹭
 - 水滴形身体、三节顺滑的 S 形脖子、带分叉飞羽和弧度的翅膀，配浅灰蓝描边
@@ -173,6 +179,7 @@ src/
     Water.jsx            <Water> 水田水面（雨点涟漪、冬天结冰）；<Ripples> 涟漪和水花对象池
     Road.jsx             <Road> 柏油路面 + 里程桩；<Poplars> 白杨（实例化，季节变色 / 落叶）
     River.jsx            <RiverWater> 流动的河水（冬天两岸结冰）；<Pebbles> 鹅卵石；<Reeds> 芦苇
+    Forest.jsx           <Forest> 山上的阔叶树、针叶树、灌木（InstancedMesh，季节变色、积雪、空气透视）
     Props.jsx            树（季节变色 / 开花 / 落叶）、稻草人、小屋（屋顶积雪、夜里窗户亮灯）、电线杆；<Dragonflies> 蜻蜓
     Details.jsx          野花、浮萍、飘浮粒子（花瓣 / 花粉 / 萤火虫 / 落叶 / 雪）、蝴蝶、电线上的小鸟、自行车
     Egrets.jsx           <Egrets> 白鹭：站立 / 啄食 / 被惊飞 / 飞越
@@ -181,7 +188,8 @@ src/
     Effects.jsx          后期处理：辉光、色调映射、暖色调色、暗角、颗粒、SMAA
   lib/
     world.js             全局参数（稻田尺寸、水位）、地形高度 heightAt()、水位 waterLevelAt()、脚下表面 surfaceAt()
-    corridor.js          公路和小河的中心线、路基 / 河床挖填、最近点查询、带状网格生成
+    corridor.js          公路和小河的中心线、路基 / 河床 / 河谷挖填、最近点查询、带状网格生成
+    forest.js            山林的摆放数据（树林密度噪声、树种按海拔分布、林缘灌木、碰撞体）
     layout.js            物件摆放数据和碰撞体（树、小屋、电线杆、白杨、里程桩）
     palette.js           全场景共享配色 PALETTE、时间数值 TOD、主光 / 太阳 / 月亮方向、可复现随机数
     timeOfDay.js         24 小时关键帧和太阳 / 月亮轨迹；按时刻插值后叠加季节色调、天气和闪电，写入 PALETTE / TOD
@@ -201,7 +209,7 @@ src/
 - **大量实例用实例化渲染 + 自定义着色器**：稻子、草地、芦苇、卵石、野花、白杨都是一次 draw call。几何体和材质在 `useMemo` 里只创建一次，`useFrame` 里只更新 uniform。
 - **逐帧状态不进 React state**：角色物理、相机这类每帧都变的值放在 `store.js` 的可变对象里，由 `useFrame` 读写，避免每帧重渲染。只有界面状态（是否开始、季节、天气按钮、时钟显示、画质、音效）用 `useState`。
 - **共享 uniform 驱动全局变化**：时间、季节、天气都不重建任何材质。所有着色器直接引用 `lib/palette.js`（`PALETTE` / `TOD`）、`lib/seasons.js`（`SU`）、`lib/weather.js`（`WU`）里同一批 `Color` / 数值对象，每帧按“时刻关键帧 → 季节色调 → 天气 → 闪电”的顺序计算并改写这些对象，整个画面就会一起变化。
-- **地形是一个函数**：`heightAt(x, z)` = 基础地形（田块、田埂、丘陵、远山）+ `corridor.js` 挖填的路基和河床。地形网格、物件摆放、角色行走、相机都用它，所以改了公路或小河的走向，所有东西会自动跟着变。
+- **地形是一个函数**：`heightAt(x, z)` = 基础地形（田块、田埂、丘陵、远山）+ `corridor.js` 挖填的路基、河床和河谷。地形网格、物件摆放、角色行走、相机都用它，所以改了公路或小河的走向，所有东西会自动跟着变。
 
 ## 实现要点
 
@@ -234,6 +242,8 @@ src/
 | 人物 / 白鹭的明暗柔和度、轮廓光、描边粗细 | `src/lib/materials.js` 的 `SOFT_GRADIENT`、`charToon`、`outlineFor` |
 | 人物动作幅度和缓动速度 | `Character.jsx` 的 `animate()`（`k(…)` 里的数字越大跟得越紧） |
 | 公路和小河的走向、宽度 | `src/lib/corridor.js` 的 `ROAD_POINTS`、`RIVER_POINTS`、`ROAD`、`RIVER` |
+| 河谷宽窄、谷坡陡缓、河道最大坡度 | `src/lib/corridor.js` 的 `VALLEY`（`slope` 谷坡起始坡度、`curve` 变陡速度、`maxGrade` 河道纵坡） |
+| 山林疏密和范围 | `src/lib/forest.js` 的 `FOREST_PARAMS`（`spacing` 间距、`inner` / `full` 起止范围）和 `forestDensity` |
 | 稻田尺寸、水位 | `src/lib/world.js` 的 `FIELD` |
 | 风（稻浪大小、抖动） | `src/lib/foliage.js` 顶点着色器里的 `gust`、`flutter`，风向 `uWindDir` |
 | 云的形状和颜色 | `src/components/Sky.jsx` 的 `buildCloudGeometry`（积云）/ `buildTowerGeometry`（积雨云塔）；颜色在各时刻关键帧里 |
@@ -247,7 +257,7 @@ src/
 ## 画质与性能
 
 - 推荐使用独立显卡或较新的集显；手机和老电脑可以切到“画质 低”。
-- 卡顿时可以用 `?off=` 逐个关闭图层定位，最重的通常是 `fx`（后期）、`meadow`（草地）、`reeds`（芦苇）、`rain`（雨丝）。
+- 卡顿时可以用 `?off=` 逐个关闭图层定位，最重的通常是 `fx`（后期）、`meadow`（草地）、`reeds`（芦苇）、`rain`（雨丝）、`forest`（山林）。低画质下山林只画一半，也不投影。
 - 如果画面偶尔整屏变黑，先试试 `?off=bloom`，确认是不是辉光在这块显卡上出了问题。
 
 ## 部署

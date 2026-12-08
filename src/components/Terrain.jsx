@@ -7,6 +7,7 @@ import { withSeasonTerrain } from '../lib/seasonShader.js';
 import { SU } from '../lib/seasons.js';
 import { useFrame } from '@react-three/fiber';
 import { roadQuery, riverQuery, ROAD, RIVER } from '../lib/corridor.js';
+import { forestDensity } from '../lib/forest.js';
 
 function buildTerrainGeometry() {
   const size = 760, seg = 380;
@@ -52,6 +53,8 @@ function buildTerrainGeometry() {
     // 烘焙的环境光遮蔽：田埂坡脚、树下更暗（比屏幕空间 AO 便宜也更稳定）
     const dk = dikeFactor(x, z);
     v *= 1 - 0.35 * (1 - out) * (dk > 0 && dk < 0.6 ? Math.sin((dk / 0.6) * Math.PI) : 0);
+    // 树林下的地面更暗一些，远看能分出林地和草坡
+    if (out > 0.5) v *= 1 - 0.28 * forestDensity(x, z, pos.getY(i)) * smoothstep(5, 12, Math.min(rd - ROAD.half, vd - RIVER.half));
     for (const c of LAYOUT.colliders) {
       const d = Math.hypot(x - c.x, z - c.z) / (c.r * 5 + 1.5);
       if (d < 1) v *= 1 - 0.45 * (1 - d) * (1 - d);

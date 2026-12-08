@@ -1,0 +1,139 @@
+import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { TOON_GRADIENT } from '../lib/materials.js';
+import { withSnow } from '../lib/seasonShader.js';
+import { SU } from '../lib/seasons.js';
+import { getForest } from '../lib/forest.js';
+
+// 山上的阔叶树、针叶树和灌丛（全部 InstancedMesh，几千棵只要十来次绘制）
+//   - 阔叶树冠的三种颜色跟季节走（春天有粉色花树，秋天橙红黄，冬天落叶后剩灰褐的枝梢）
+//   - 针叶树四季常绿
+//   - 灌木颜色取草地和树冠之间
+//   - 和地形一样随距离渐渐偏向远山的蓝灰色（空气透视），冬天积雪
+
+const FAR_COLOR = new THREE.Color('#86a3a6'); // 与 Terrain.jsx 的远山色一致
+const leafU = SU.leaf;
+
+// 空气透视 + （阔叶）冬天树冠缩小
+function forestMaterial(color, { canopy = false } = {}) {
+  const m = withSnow(new THREE.MeshToonMaterial({ color, gradientMap: TOON_GRADIENT }), 0.9);
+  const snow = m.onBeforeCompile;
+  m.onBeforeCompile = (shader) => {
+    snow(shader);
+    shader.uniforms.uFar = { value: FAR_COLOR };
+    shader.uniforms.uLeaf = leafU;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uFar;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        diffuseColor.rgb = mix(diffuseColor.rgb, uFar, smoothstep(140.0, 330.0, length(vWPos.xz)) * 0.68);`);
+    if (canopy) {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nuniform float uLeaf;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          transformed = (transformed - vec3(0.0, 3.1, 0.0)) * mix(0.6, 1.0, uLeaf) + vec3(0.0, 3.1, 0.0);`);
+    }
+  };
+  m.customProgramCacheKey = () => 'forest' + (canopy ? 'C' : '');
+  return m;
+}
+
+// ---------- 几何 ----------
+const blob = (r, x, y, z, sy = 1) => {
+  const g = new THREE.IcosahedronGeometry(r, 0);
+  g.scale(1, sy, 1); g.translate(x, y, z);
+  return g;
+};
+function broadTrunk() {
+  const g = new THREE.CylinderGeometry(0.13, 0.24, 2.4, 5);
+  g.translate(0, 1.2, 0);
+  return g;
+}
+function broadCanopy() {
+  return mergeGeometries([blob(1.55, 0, 3.3, 0, 0.9), blob(1.1, 0.85, 2.75, 0.3), blob(1.15, -0.75, 2.85, -0.45), blob(0.95, 0.1, 4.2, -0.2)]);
+}
+function coniferGeom() {
+  const cone = (r, h, y) => { const g = new THREE.ConeGeometry(r, h, 7); g.translate(0, y, 0); return g; };
+  const trunk = new THREE.CylinderGeometry(0.1, 0.16, 1.4, 5); trunk.translate(0, 0.7, 0);
+  // 树干单独放一个组，颜色靠顶点色区分
+  const parts = [trunk, cone(1.45, 2.8, 2.5), cone(1.1, 2.4, 3.8), cone(0.7, 2.0, 5.1)];
+  parts.forEach((g, i) => {
+    const c = i === 0 ? new THREE.Color('#5a4030') : new THREE.Color(1, 1, 1);
+    const n = g.attributes.position.count, arr = new Float32Array(n * 3);
+    for (let k = 0; k < n; k++) { arr[k * 3] = c.r; arr[k * 3 + 1] = c.g; arr[k * 3 + 2] = c.b; }
+    g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+  });
+  return mergeGeometries(parts.map((g) => g.toNonIndexed()));
+}
+function shrubGeom() {
+  return mergeGeometries([blob(1, 0, 0.45, 0, 0.62), blob(0.7, 0.75, 0.35, 0.2, 0.6), blob(0.6, -0.6, 0.3, -0.35, 0.65)]);
+}
+
+// 把一组实例写进 InstancedMesh
+function fill(mesh, items, { colorize = true } = {}) {
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  const c = new THREE.Color();
+  items.forEach((t, i) => {
+    q.setFromAxisAngle(up, t.rot);
+    m.compose(p.set(t.x, t.y, t.z), q, s.set(t.s, t.sy, t.s));
+    mesh.setMatrixAt(i, m);
+    if (colorize) mesh.setColorAt(i, c.setRGB(t.tone, t.tone * (0.97 + (t.rot % 0.06)), t.tone * 0.95));
+  });
+  mesh.count = items.length;
+  mesh.instanceMatrix.needsUpdate = true;
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  mesh.computeBoundingSphere();
+}
+
+function Instances({ geometry, material, items, colorize = true, castShadow = false }) {
+  const ref = useRef();
+  useLayoutEffect(() => { if (ref.current && items.length) fill(ref.current, items, { colorize }); }, [items, colorize]);
+  if (!items.length) return null;
+  return <instancedMesh ref={ref} args={[geometry, material, items.length]} castShadow={castShadow} receiveShadow />;
+}
+
+export function Forest({ quality = 'high' }) {
+  const high = quality === 'high';
+  const data = useMemo(() => {
+    const f = getForest();
+    const thin = (a) => (high ? a : a.filter((_, i) => i % 2 === 0));   // 低画质只画一半
+    const broad = thin(f.broad);
+    return {
+      broadAll: broad,
+      byColor: [0, 1, 2].map((k) => broad.filter((t) => t.c === k)),
+      conifer: thin(f.conifer),
+      shrub: thin(f.shrub),
+    };
+  }, [high]);
+
+  const geo = useMemo(() => ({ trunk: broadTrunk(), canopy: broadCanopy(), conifer: coniferGeom(), shrub: shrubGeom() }), []);
+  const mats = useMemo(() => {
+    const conifer = forestMaterial('#3d6a3a');
+    conifer.vertexColors = true;
+    return {
+      bark: forestMaterial('#5e4632'),
+      canopy: [0, 1, 2].map(() => forestMaterial('#ffffff', { canopy: true })),
+      conifer,
+      shrub: forestMaterial('#6f8f3a'),
+    };
+  }, []);
+
+  // 每帧同步季节颜色（树冠在阴影里成片显得更深，所以整体压暗一点）
+  const tmp = useMemo(() => new THREE.Color(), []);
+  useFrame(() => {
+    mats.canopy.forEach((m, i) => m.color.copy(SU.canopy[i]).multiplyScalar(0.82));
+    mats.shrub.color.copy(SU.meadow.uMid.value).lerp(tmp.copy(SU.canopy[0]), 0.35).multiplyScalar(0.72);
+  });
+
+  return (
+    <group>
+      <Instances geometry={geo.trunk} material={mats.bark} items={data.broadAll} colorize={false} castShadow={high} />
+      {data.byColor.map((items, k) => (
+        <Instances key={k} geometry={geo.canopy} material={mats.canopy[k]} items={items} castShadow={high} />
+      ))}
+      <Instances geometry={geo.conifer} material={mats.conifer} items={data.conifer} castShadow={high} />
+      <Instances geometry={geo.shrub} material={mats.shrub} items={data.shrub} />
+    </group>
+  );
+}
