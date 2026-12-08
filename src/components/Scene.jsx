@@ -2,6 +2,8 @@ import { useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { PALETTE, TOD } from '../lib/palette.js';
 import { stepTimeOfDay } from '../lib/timeOfDay.js';
+import { WU } from '../lib/weather.js';
+import { Rain, Lightning } from './Weather.jsx';
 import { Input } from '../lib/Input.js';
 import { windUniforms } from '../lib/materials.js';
 import { store } from '../store.js';
@@ -37,7 +39,8 @@ export function Scene({ season, onRiceCount, quality = 'high' }) {
   useFrame(({ clock }, dt) => {
     // 共享风场时间（树冠摆动、云影）
     windUniforms.uTime.value = clock.elapsedTime;
-    // 午后 ⇄ 黄昏过渡：配色在 timeOfDay 里统一插值，这里同步灯光和雾
+    windUniforms.uWindAmp.value = WU.wind.value;   // 天气决定风力（树冠摆动幅度）
+    // 24 小时 / 季节 / 天气：配色在 timeOfDay 里统一计算，这里同步灯光和雾
     stepTimeOfDay(Math.min(dt, 0.1));
     sun.current.color.copy(PALETTE.sunLight);
     sun.current.intensity = TOD.sunIntensity;
@@ -106,6 +109,10 @@ export function Scene({ season, onRiceCount, quality = 'high' }) {
       <Pebbles max={high ? 11000 : 6000} />
       {!OFF.has('reeds') && <Reeds density={high ? 40 : 16} />}
       {!OFF.has('egrets') && <Egrets />}
+
+      {/* 天气 */}
+      {!OFF.has('rain') && <Rain count={high ? 5000 : 2000} />}
+      <Lightning />
 
       <Player sunRef={sun} season={season} />
 

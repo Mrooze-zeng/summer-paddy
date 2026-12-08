@@ -2,6 +2,7 @@ import { windUniforms } from './materials.js';
 import { TOD } from './palette.js';
 import { SU } from './seasons.js';
 import { CLOUD_SHADOW_GLSL } from './cloudShadow.js';
+import { WU } from './weather.js';
 
 // 积雪：平地和朝上的面先积雪，用噪声做出斑驳的边缘；海拔高于雪线的山顶常年覆雪
 const SNOW_GLSL = /* glsl */`
@@ -31,6 +32,7 @@ export function withSeasonTerrain(material) {
       uGrassTint: SU.grassTint,
       uSnow: SU.snow,
       uSnowLine: SU.snowLine,
+      uWet: WU.wet,
     });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aGrass;\nvarying float vGrass;\nvarying vec3 vWPos;\nvarying vec3 vWN;')
@@ -42,6 +44,7 @@ export function withSeasonTerrain(material) {
       .replace('#include <common>', `#include <common>
         uniform float uTime;
         uniform vec3 uGrassTint;
+        uniform float uWet;
         varying float vGrass;
         varying vec3 vWPos;
         varying vec3 vWN;
@@ -49,7 +52,9 @@ export function withSeasonTerrain(material) {
         ${SNOW_GLSL}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         diffuseColor.rgb *= mix(vec3(1.0), uGrassTint, vGrass);
-        diffuseColor.rgb = mix(diffuseColor.rgb, ${SNOW_COLOR}, snowCover(vWPos, normalize(vWN)));`)
+        float snowK = snowCover(vWPos, normalize(vWN));
+        diffuseColor.rgb = mix(diffuseColor.rgb, ${SNOW_COLOR}, snowK);
+        diffuseColor.rgb *= 1.0 - 0.3 * uWet * (1.0 - snowK);   // 淋湿的地面颜色更深`)
       .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.rgb *= cloudShadow(vWPos.xz, uTime);');
   };
   material.customProgramCacheKey = () => 'seasonTerrain';

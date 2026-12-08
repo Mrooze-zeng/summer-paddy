@@ -19,7 +19,7 @@ export function toon(color, opts = {}) {
 }
 
 // 全局风场时间（由 <Scene> 每帧更新），供树冠摆动等材质共享
-export const windUniforms = { uTime: { value: 0 } };
+export const windUniforms = { uTime: { value: 0 }, uWindAmp: { value: 1 } };   // uWindAmp 由天气系统每帧同步
 
 // 让树冠随风轻摆：在顶点着色器里按世界高度加一点偏移
 // leaf：可选的 uniform 对象，控制树冠大小（季节落叶时缩到 0）
@@ -28,14 +28,15 @@ export function swaying(material, strength = 0.12, leaf = { value: 1 }) {
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = windUniforms.uTime;
     shader.uniforms.uLeaf = leaf;
+    shader.uniforms.uWindAmp = windUniforms.uWindAmp;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform float uLeaf;')
+      .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform float uLeaf;\nuniform float uWindAmp;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         transformed *= uLeaf;
         vec4 wp = modelMatrix * vec4(transformed, 1.0);
         float sway = sin(uTime * 1.3 + wp.x * 0.15 + wp.z * 0.1) + 0.5 * sin(uTime * 2.7 + wp.y);
-        transformed.x += sway * ${strength.toFixed(3)} * max(wp.y - 1.5, 0.0) * 0.12;
-        transformed.z += sway * ${(strength * 0.6).toFixed(3)} * max(wp.y - 1.5, 0.0) * 0.12;`);
+        transformed.x += sway * uWindAmp * ${strength.toFixed(3)} * max(wp.y - 1.5, 0.0) * 0.12;
+        transformed.z += sway * uWindAmp * ${(strength * 0.6).toFixed(3)} * max(wp.y - 1.5, 0.0) * 0.12;`);
   };
   m.customProgramCacheKey = () => 'sway' + strength;
   return m;
@@ -127,8 +128,9 @@ export function swayingInstanced(material, strength = 0.1, leaf = { value: 1 }) 
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = windUniforms.uTime;
     shader.uniforms.uLeaf = leaf;
+    shader.uniforms.uWindAmp = windUniforms.uWindAmp;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform float uLeaf;')
+      .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform float uLeaf;\nuniform float uWindAmp;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         transformed *= uLeaf;
         #ifdef USE_INSTANCING
@@ -138,7 +140,7 @@ export function swayingInstanced(material, strength = 0.1, leaf = { value: 1 }) 
         #endif
         float ph = ip.x * 0.21 + ip.z * 0.17;
         float sway = sin(uTime * 1.4 + ph) + 0.35 * sin(uTime * 5.3 + ph * 3.0 + transformed.y * 2.0);
-        float k = (transformed.y + 1.2) * ${strength.toFixed(3)};
+        float k = (transformed.y + 1.2) * ${strength.toFixed(3)} * uWindAmp;
         transformed.x += sway * k;
         transformed.z += sway * k * 0.5;`);
   };

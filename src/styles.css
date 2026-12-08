@@ -29,10 +29,26 @@ body {
 #hud b { display: inline-block; min-width: 20px; padding: 0 6px; margin-right: 4px; border: 1px solid rgba(255, 250, 240, 0.7); border-radius: 4px; font-weight: 600; text-align: center; }
 #stats { margin-top: 4px; opacity: 0.7; font-size: 12px; }
 
-#toolbar { position: fixed; right: 18px; top: 16px; display: flex; gap: 8px; }
+#toolbar { position: fixed; right: 18px; top: 16px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; max-width: calc(100vw - 36px); }
 #toolbar:not(.show) { pointer-events: none; }
-#toolbar button { min-width: 40px; min-height: 36px; padding: 6px 14px; border: 1px solid rgba(255, 250, 240, 0.7); border-radius: 999px; background: rgba(255, 250, 240, 0.15); color: #fffaf0; font-size: 13px; cursor: pointer; backdrop-filter: blur(4px); }
-#toolbar button.active { background: rgba(255, 250, 240, 0.85); color: #6b4a22; }
+#toolbar .row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+#toolbar button { min-width: 36px; min-height: 34px; padding: 5px 12px; border: 1px solid rgba(255, 250, 240, 0.7); border-radius: 999px; background: rgba(40, 30, 20, 0.18); color: #fffaf0; font-size: 13px; cursor: pointer; backdrop-filter: blur(4px); text-shadow: 0 1px 4px rgba(60, 40, 20, 0.5); }
+#toolbar button.active { background: rgba(255, 250, 240, 0.88); color: #6b4a22; text-shadow: none; }
+#toolbar button:focus-visible, #toolbar input:focus-visible { outline: 2px solid #fffaf0; outline-offset: 2px; }
+
+/* 时间条：播放 / 时钟 / 拖动条 / 速度 */
+#toolbar .time { align-items: center; padding: 4px 6px 4px 4px; border: 1px solid rgba(255, 250, 240, 0.5); border-radius: 999px; background: rgba(40, 30, 20, 0.22); backdrop-filter: blur(4px); flex-wrap: nowrap; }
+#toolbar .time .icon { width: 34px; padding: 0; }
+#toolbar .clock { display: flex; flex-direction: column; align-items: center; min-width: 52px; color: #fffaf0; line-height: 1.1; text-shadow: 0 1px 4px rgba(60, 40, 20, 0.5); }
+#toolbar .clock b { font-size: 16px; font-variant-numeric: tabular-nums; }
+#toolbar .clock small { font-size: 11px; opacity: 0.85; }
+#toolbar input[type=range] { width: clamp(120px, 22vw, 220px); accent-color: #ffd89a; cursor: pointer; }
+#toolbar .speed { font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) {
+  #toolbar { right: 10px; top: 10px; gap: 6px; }
+  #toolbar button { min-height: 30px; padding: 4px 9px; font-size: 12px; }
+  #toolbar input[type=range] { width: 110px; }
+}
 
 /* 触屏控件 */
 #stick { position: fixed; width: 120px; height: 120px; border-radius: 50%; border: 2px solid rgba(255, 250, 240, 0.6); background: rgba(255, 250, 240, 0.12); display: none; pointer-events: none; }

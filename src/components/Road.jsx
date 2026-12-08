@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { SU } from '../lib/seasons.js';
+import { WEATHER } from '../lib/weather.js';
 import * as THREE from 'three';
 import { getRoadPath, buildRibbon, ROAD } from '../lib/corridor.js';
 import { LAYOUT } from '../lib/layout.js';
@@ -68,6 +69,8 @@ export function Road() {
     const material = withCloudShadow(new THREE.MeshLambertMaterial({ map: asphaltTexture() }));
     return { geometry, material };
   }, []);
+  // 下雨时路面变深，像是湿透了
+  useFrame(() => material.color.setScalar(1 - 0.38 * WEATHER.wet));
   return (
     <>
       <mesh geometry={geometry} material={material} receiveShadow />

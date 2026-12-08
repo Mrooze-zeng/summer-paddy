@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { sunDir, PALETTE, TOD } from './palette.js';
 import { CLOUD_SHADOW_GLSL } from './cloudShadow.js';
 import { SU } from './seasons.js';
+import { WU } from './weather.js';
 
 // 稻子和草地共用的叶片着色器：风、阵风稻浪、角色推开、逆光透光
 const vertexShader = /* glsl */`
@@ -15,6 +16,7 @@ const vertexShader = /* glsl */`
   uniform float uStiff;
   uniform float uGlowMix;
   uniform float uGrow, uDensity, uDroop;   // 季节：高度、显示比例、下垂
+  uniform float uWind;                     // 天气：风力倍数
   varying float vT;
   varying float vHue;
   varying float vGust;
@@ -39,9 +41,11 @@ const vertexShader = /* glsl */`
     // 大尺度阵风：一道道浪掠过田野
     float gust = sin(phase * 0.09 - uTime * 1.25) * 0.5 + 0.5;
     gust = pow(max(gust, 0.0), 3.0) + 0.35 * (sin(phase * 0.23 + aOffset.x * 0.05 - uTime * 0.7) * 0.5 + 0.5);
-    float flutter = sin(uTime * 3.1 + aOffset.x * 1.7 + aOffset.z * 1.3) * 0.06;
+    float flutter = sin(uTime * 3.1 + aOffset.x * 1.7 + aOffset.z * 1.3) * 0.06
+                  + sin(uTime * 7.3 + aOffset.z * 2.9) * 0.03 * max(uWind - 1.0, 0.0);   // 大风时叶子抖得更碎
     float k = aT * aT;
-    float bend = k * (0.12 + gust * 0.55 + flutter) * uStiff;
+    float wa = min(uWind, 2.2);
+    float bend = k * (0.12 * wa + gust * 0.55 * mix(1.0, wa, 0.8) + flutter * wa) * uStiff;
     world.xz += uWindDir * bend;
     world.y -= bend * bend * 0.35;
 
@@ -124,6 +128,7 @@ export function createFoliageMaterial({ stiff = 1, kind = 'rice' } = {}) {
     // 颜色、高度、密度、下垂都来自当前季节（稻田 / 草地 / 芦苇各一套）
     ...SU[kind],
     uSnow: SU.snow,
+    uWind: WU.wind,
   });
   return material;
 }

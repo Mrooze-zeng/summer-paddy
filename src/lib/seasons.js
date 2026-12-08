@@ -75,7 +75,7 @@ export const SU = {
   grassTint: col(), tufts: new THREE.Color(),
   snow: num(0), snowLine: num(400), ice: num(0),
   particleA: col(), particleB: col(),
-  particleSize: num(1), particleFall: num(0), particleFallOffset: num(0), particleShape: num(0), particleDensity: num(1),
+  particleSize: num(1), particleFall: num(0), particleFallBoost: num(1), particleFallOffset: num(0), particleShape: num(0), particleDensity: num(1),
 };
 
 // 其他数值（给 JS 逻辑用，例如蝴蝶数量、萤火虫权重、天空色调）
@@ -150,7 +150,7 @@ function snapshot() {
 
 // 每帧调用：推进过渡、累计粒子下落距离
 export function stepSeason(dt) {
-  SU.particleFallOffset.value += dt * SU.particleFall.value;
+  SU.particleFallOffset.value += dt * SU.particleFall.value * SU.particleFallBoost.value;
   if (SEASON.k >= 1) return;
   SEASON.k = Math.min(1, SEASON.k + dt / 3);
   const t = SEASON.k * SEASON.k * (3 - 2 * SEASON.k); // 缓入缓出

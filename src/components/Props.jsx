@@ -7,6 +7,8 @@ import { mulberry } from '../lib/palette.js';
 import { LAYOUT } from '../lib/layout.js';
 import { toon, swaying, TOON_GRADIENT } from '../lib/materials.js';
 import { SU, SEASON } from '../lib/seasons.js';
+import { WEATHER } from '../lib/weather.js';
+import { TOD } from '../lib/palette.js';
 import { withSnow } from '../lib/seasonShader.js';
 
 // ---------- 树 ----------
@@ -74,12 +76,20 @@ function Scarecrow({ x, y, z, rot }) {
 
 // ---------- 田边小屋（冬天屋顶积雪）----------
 const ROOF = withSnow(new THREE.MeshToonMaterial({ color: '#8a4b37', gradientMap: TOON_GRADIENT }), 1);
+// 窗户：白天是暗色玻璃，入夜亮起暖黄的灯光（亮度 > 1，带一点辉光）
+const WINDOW = new THREE.MeshBasicMaterial({ color: '#3a4048' });
+const WINDOW_DAY = new THREE.Color('#3a4048'), WINDOW_NIGHT = new THREE.Color('#ffc878').multiplyScalar(2.2);
 function Hut({ x, y, z, rot }) {
   return (
     <group position={[x, y, z]} rotation-y={rot}>
       <mesh position-y={1.2} castShadow receiveShadow><boxGeometry args={[4, 2.4, 3.2]} /><meshToonMaterial color="#e9dcc0" gradientMap={TOON_GRADIENT} /></mesh>
       <mesh position-y={3.3} rotation-y={Math.PI / 4} scale={[1, 1, 0.82]} castShadow material={ROOF}><coneGeometry args={[3.4, 1.8, 4]} /></mesh>
       <mesh position={[0, 0.75, 1.62]}><boxGeometry args={[0.9, 1.5, 0.05]} /><meshToonMaterial color="#5d3d28" gradientMap={TOON_GRADIENT} /></mesh>
+      {/* 门旁和两侧的窗户 */}
+      <mesh position={[1.25, 1.35, 1.615]} material={WINDOW}><planeGeometry args={[0.8, 0.6]} /></mesh>
+      <mesh position={[2.015, 1.35, 0]} rotation-y={Math.PI / 2} material={WINDOW}><planeGeometry args={[0.9, 0.6]} /></mesh>
+      <mesh position={[-2.015, 1.35, 0]} rotation-y={-Math.PI / 2} material={WINDOW}><planeGeometry args={[0.9, 0.6]} /></mesh>
+      <mesh position={[1.25, 1.35, 1.625]}><boxGeometry args={[0.84, 0.05, 0.03]} /><meshToonMaterial color="#5d3d28" gradientMap={TOON_GRADIENT} /></mesh>
     </group>
   );
 }
@@ -122,7 +132,12 @@ export function Props() {
   const { trees, bigTree, scarecrows, hut, poles } = LAYOUT;
   const group = useRef();
   const canopies = useRef(null);
+  const lamp = useRef();
   useFrame(() => {
+    // 入夜：窗户亮灯，屋前地面上洒一小片暖光
+    WINDOW.color.copy(WINDOW_DAY).lerp(WINDOW_NIGHT, TOD.night);
+    lamp.current.intensity = TOD.night * 7;
+    lamp.current.visible = TOD.night > 0.02;
     // 树冠颜色随季节变化；落光叶子时不再投影、也不渲染
     LEAVES.forEach((c, i) => CANOPY[c].color.copy(SU.canopy[i]));
     if (!canopies.current) {
@@ -138,6 +153,8 @@ export function Props() {
       <Tree {...bigTree} />
       {scarecrows.map((s, i) => <Scarecrow key={i} {...s} />)}
       <Hut {...hut} />
+      {/* 小屋门前的灯光：门朝公路（-x 方向） */}
+      <pointLight ref={lamp} position={[hut.x - 2.6, hut.y + 1.6, hut.z + 0.8]} color="#ffb565" intensity={0} distance={16} decay={1.6} />
       <PowerLine poles={poles} />
     </group>
   );
@@ -175,7 +192,8 @@ export function Dragonflies({ count = 26 }) {
     const t = clock.elapsedTime;
     group.current.children.forEach((d, i) => {
       const u = flies[i];
-      d.visible = i / flies.length < SEASON.dragonflies;   // 秋天红蜻蜓最多，冬天没有
+      // 秋天红蜻蜓最多，冬天没有；下雨天、夜里不出来
+      d.visible = i / flies.length < SEASON.dragonflies * (1 - Math.min(1, WEATHER.p.rain * 2)) * (1 - TOD.night);
       if (!d.visible) return;
       prev.copy(d.position);
       const tt = t * u.sp + u.ph;

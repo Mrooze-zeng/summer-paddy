@@ -5,6 +5,7 @@ import { faceHeading } from '../lib/materials.js';
 import { FIELD, heightAt, dikeFactor, dikeDistance, outsideField } from '../lib/world.js';
 import { mulberry, sunDir, TOD } from '../lib/palette.js';
 import { SU, SEASON } from '../lib/seasons.js';
+import { WEATHER } from '../lib/weather.js';
 import { LAYOUT } from '../lib/layout.js';
 import { toon } from '../lib/materials.js';
 import { corridorClearance } from '../lib/corridor.js';
@@ -133,11 +134,12 @@ export function Pollen({ count = 1200, box = 36 }) {
         uDusk: { value: 0 },
         uFirefly: { value: new THREE.Color('#d9ff6a').multiplyScalar(2.4) },
         uColorA: SU.particleA, uColorB: SU.particleB,
+        uWeatherMul: { value: 1 }, uSizeMul: { value: 1 },
         uSize: SU.particleSize, uFallOffset: SU.particleFallOffset, uShape: SU.particleShape, uDensity: SU.particleDensity,
       },
       vertexShader: /* glsl */`
         attribute float aSeed;
-        uniform float uTime, uBox, uPixel, uDusk, uSize, uFallOffset, uShape, uDensity;
+        uniform float uTime, uBox, uPixel, uDusk, uSize, uFallOffset, uShape, uDensity, uWeatherMul, uSizeMul;
         uniform vec3 uCenter, uSunDir;
         varying float vAlpha;
         varying float vBack;
@@ -146,7 +148,7 @@ export function Pollen({ count = 1200, box = 36 }) {
         varying float vSpin;
         void main(){
           vSeed = aSeed;
-          if (aSeed > uDensity) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; return; }
+          if (aSeed > uDensity * uWeatherMul) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; return; }
           vec3 p = position;
           p.x += uTime * (0.35 + aSeed * 0.3);            // 随风漂移
           p.z += uTime * (0.25 + aSeed * 0.2);
@@ -160,7 +162,7 @@ export function Pollen({ count = 1200, box = 36 }) {
           vec4 mv = viewMatrix * vec4(p, 1.0);
           gl_Position = projectionMatrix * mv;
           float dist = -mv.z;
-          gl_PointSize = (1.5 + aSeed * 2.5) * uSize * mix(1.0, 1.3, uDusk) * uPixel * (18.0 / max(dist, 1.0));
+          gl_PointSize = (1.5 + aSeed * 2.5) * uSize * uSizeMul * mix(1.0, 1.3, uDusk) * uPixel * (18.0 / max(dist, 1.0));
           vec3 vd = normalize(p - cameraPosition);
           vBack = pow(max(dot(vd, uSunDir), 0.0), 3.0);
           vBlink = pow(sin(uTime * (1.2 + aSeed) + aSeed * 40.0) * 0.5 + 0.5, 5.0);
@@ -201,7 +203,14 @@ export function Pollen({ count = 1200, box = 36 }) {
     material.uniforms.uTime.value = clock.elapsedTime;
     material.uniforms.uCenter.value.copy(store.player.pos);
     material.uniforms.uPixel.value = gl.getPixelRatio();
-    material.uniforms.uDusk.value = TOD.value * SEASON.firefly;
+    const rain = WEATHER.p.rain;
+    const snowing = SEASON.current === 'winter';
+    // 萤火虫：傍晚到夜里出现（夏天），下雨就躲起来
+    material.uniforms.uDusk.value = TOD.firefly * SEASON.firefly * (1 - Math.min(1, rain * 1.5)) * (snowing ? 0 : 1);
+    // 雨把花瓣、花粉、落叶都打下来了；冬天的“雨”就是更大的雪
+    material.uniforms.uWeatherMul.value = snowing ? 1 : 1 - Math.min(1, rain * 1.4);
+    material.uniforms.uSizeMul.value = snowing ? 1 + rain * 0.5 : 1;
+    SU.particleFallBoost.value = snowing ? 1 + rain * 1.6 : 1;
   });
 
   return <points geometry={geometry} material={material} frustumCulled={false} />;
@@ -243,7 +252,8 @@ export function Butterflies({ count = 16 }) {
     const t = clock.elapsedTime;
     group.current.children.forEach((b, i) => {
       const u = flies[i];
-      b.visible = i / flies.length < SEASON.butterflies;   // 春夏多，秋天少，冬天没有
+      // 春夏多，秋天少，冬天没有；下雨天、夜里都躲起来
+      b.visible = i / flies.length < SEASON.butterflies * (1 - Math.min(1, WEATHER.p.rain * 2)) * (1 - TOD.night);
       if (!b.visible) return;
       prev.copy(b.position);
       const tt = t * u.sp + u.ph;

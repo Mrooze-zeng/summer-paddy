@@ -6,6 +6,7 @@ import { PALETTE, TOD, sunDir } from '../lib/palette.js';
 import { store } from '../store.js';
 import { CLOUD_SHADOW_GLSL } from '../lib/cloudShadow.js';
 import { SU } from '../lib/seasons.js';
+import { WU } from '../lib/weather.js';
 
 const vertexShader = /* glsl */`
   varying vec3 vWorld;
@@ -22,6 +23,7 @@ const fragmentShader = /* glsl */`
   uniform float uTime;
   uniform vec3 uSunDir, uZenith, uMid, uHorizon, uSun, uMud;
   uniform float uIce;
+  uniform float uRain;
   varying vec3 vWorld;
   #include <fog_pars_fragment>
   ${CLOUD_SHADOW_GLSL}
@@ -55,6 +57,21 @@ const fragmentShader = /* glsl */`
     ice -= crack * 0.12;
     ice = mix(ice, vec3(0.94, 0.95, 0.98), smoothstep(0.5, 0.72, n(ip * 0.18 + 3.0)));
     ice *= 0.75 + 0.25 * shade;
+
+    // 下雨：水面上此起彼伏的小涟漪
+    if (uRain > 0.01) {
+      vec2 rp = vWorld.xz * 1.6;
+      for (int L = 0; L < 2; L++) {
+        vec2 q = rp + float(L) * 0.5;
+        vec2 cell = floor(q), fr = fract(q) - 0.5;
+        float rh = h(cell + float(L) * 13.0);
+        float tt = fract(uTime * 0.9 + rh);
+        vec2 c0 = (vec2(h(cell + 3.1), h(cell + 7.7)) - 0.5) * 0.5;
+        float rr = length(fr - c0);
+        float ring = smoothstep(0.04, 0.0, abs(rr - tt * 0.45)) * (1.0 - tt) * step(rh, uRain);
+        col += vec3(0.55, 0.6, 0.68) * ring * 0.4 * (1.0 - uIce);
+      }
+    }
     col = mix(col, ice, uIce);
     gl_FragColor = vec4(col, mix(0.9, 1.0, uIce));
     #include <tonemapping_fragment>
@@ -82,6 +99,7 @@ export function Water() {
       uMud: { value: PALETTE.waterMud },
       uCsStrength: TOD.cloudShadow,
       uIce: SU.ice,
+      uRain: WU.rain,
     });
     return m;
   }, []);

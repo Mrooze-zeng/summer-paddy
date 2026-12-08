@@ -7,6 +7,8 @@ import { charToon, outlineFor } from '../lib/materials.js';
 import { mulberry } from '../lib/palette.js';
 import { store } from '../store.js';
 import { SEASON } from '../lib/seasons.js';
+import { WEATHER } from '../lib/weather.js';
+import { TOD } from '../lib/palette.js';
 
 // 白鹭：几只站在河边浅水和水田里，人走近会飞走；另外隔一阵会有一两只从头顶飞过。
 // 造型用柔和明暗 + 浅色描边；所有动作（转头、啄食、收翅、转弯）都是缓动过渡，避免僵硬。
@@ -225,7 +227,8 @@ export function Egrets() {
     const player = store.player.pos;
 
     // 冬天白鹭南飞，场景里没有它们
-    const present = SEASON.egrets > 0.5;
+    // 夜里回巢、大雨天不出来
+    const present = SEASON.egrets > 0.5 && WEATHER.p.rain < 0.5 && TOD.night < 0.6;
 
     // 隔一阵安排一次飞越：一只或两只，沿着大致平行于河或横穿稻田的方向
     flyoverTimer.current -= dt;

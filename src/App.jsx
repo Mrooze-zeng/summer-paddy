@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { Scene } from './components/Scene.jsx';
@@ -6,6 +6,8 @@ import { Ambience } from './lib/Ambience.js';
 import { heightAt } from './lib/world.js';
 import { store } from './store.js';
 import { TOD } from './lib/palette.js';
+import { WEATHER } from './lib/weather.js';
+import { TimePanel, WeatherPanel } from './components/Panel.jsx';
 import { SEASON, SEASON_LIST, setSeason as applySeason } from './lib/seasons.js';
 
 const SUBTITLES = {
@@ -30,12 +32,16 @@ export default function App() {
   const [soundOn, setSoundOn] = useState(false);
   const [season, setSeasonState] = useState(SEASON.current);
   const changeSeason = (key) => { applySeason(key); setSeasonState(key); ambience.setSeason(key); };
-  const [dusk, setDusk] = useState(TOD.target === 1);
-  const toggleDusk = () => { TOD.target = dusk ? 0 : 1; setDusk(!dusk); };
   const [riceCount, setRiceCount] = useState(0);
   // 画质：高 = 后期处理 + 高分辨率阴影 + 更多植被；低 = 适合手机 / 集显
   const [quality, setQuality] = useState(() => (matchMedia('(pointer: coarse)').matches ? 'low' : 'high'));
   const ambience = useMemo(() => { const a = new Ambience(); a.season = SEASON.current; return a; }, []);
+  // 环境音跟随时刻、天气变化；打雷时播放雷声
+  useEffect(() => {
+    WEATHER.onThunder = (delay, volume) => ambience.thunder(delay, volume);
+    const id = setInterval(() => ambience.updateEnv({ hour: TOD.hour, rain: WEATHER.p.rain, wind: WEATHER.p.wind }), 500);
+    return () => { clearInterval(id); WEATHER.onThunder = null; };
+  }, [ambience]);
 
   const start = () => {
     store.started = true;
@@ -72,12 +78,15 @@ export default function App() {
       </div>
 
       <div id="toolbar" className={started ? 'show' : ''}>
-        {SEASON_LIST.map((s) => (
-          <button key={s.key} className={season === s.key ? 'active' : ''} onClick={() => changeSeason(s.key)}>{s.label}</button>
-        ))}
-        <button className={dusk ? 'active' : ''} onClick={toggleDusk}>{dusk ? '🌇 黄昏' : '☀️ 午后'}</button>
-        <button onClick={() => setQuality(quality === 'high' ? 'low' : 'high')}>画质 {quality === 'high' ? '高' : '低'}</button>
-        <button onClick={() => setSoundOn(ambience.toggle())}>{soundOn ? '🔊' : '🔈'} 环境音</button>
+        <div className="row">
+          {SEASON_LIST.map((s) => (
+            <button key={s.key} className={season === s.key ? 'active' : ''} onClick={() => changeSeason(s.key)}>{s.label}</button>
+          ))}
+          <button onClick={() => setQuality(quality === 'high' ? 'low' : 'high')}>画质 {quality === 'high' ? '高' : '低'}</button>
+          <button onClick={() => setSoundOn(ambience.toggle())}>{soundOn ? '🔊' : '🔈'} 环境音</button>
+        </div>
+        <WeatherPanel season={season} />
+        <TimePanel />
       </div>
 
       {/* 触屏控件（由 Input 通过 id 驱动） */}

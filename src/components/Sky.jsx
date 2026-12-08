@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { PALETTE, TOD, sunDir, mulberry } from '../lib/palette.js';
+import { PALETTE, TOD, sunDir, realSunDir, moonDir, mulberry } from '../lib/palette.js';
+import { WEATHER, WU } from '../lib/weather.js';
 
 const skyVertex = /* glsl */`
   varying vec3 vDir;
@@ -13,8 +14,10 @@ const skyVertex = /* glsl */`
   }`;
 
 const skyFragment = /* glsl */`
-  uniform vec3 uZenith, uMid, uHorizon, uSun, uSunDir, uGlow, uBelt;
+  uniform vec3 uZenith, uMid, uHorizon, uSun, uSunDir, uGlow, uBelt, uMoonDir;
+  uniform float uNight, uStars, uTime;
   varying vec3 vDir;
+  float sh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   void main(){
     vec3 d = normalize(vDir);
     float h = clamp(d.y, 0.0, 1.0);
@@ -23,8 +26,31 @@ const skyFragment = /* glsl */`
     col = mix(col, uZenith, smoothstep(0.12, 0.7, h));
     col = mix(col, uHorizon * 0.95, smoothstep(0.0, -0.15, d.y));
     float s = max(dot(d, uSunDir), 0.0);
-    col += uSun * pow(s, 900.0) * 6.0;   // 太阳盘
-    col += uSun * pow(s, 18.0) * 0.45;   // 光晕
+    float above = smoothstep(-0.02, 0.02, d.y);                     // 地平线以下看不到太阳 / 月亮 / 星星
+    col += uSun * pow(s, 900.0) * 6.0 * above;   // 太阳盘
+    col += uSun * pow(s, 18.0) * 0.45;           // 光晕
+
+    // ---------- 夜空：星星（随机分布、一闪一闪）----------
+    if (uStars > 0.001) {
+      vec2 sp = vec2(atan(d.z, d.x) * 60.0, asin(clamp(d.y, -1.0, 1.0)) * 60.0);
+      vec2 cell = floor(sp), f = fract(sp) - 0.5;
+      float r = sh(cell);
+      if (r > 0.965) {
+        vec2 off = vec2(sh(cell + 1.7), sh(cell + 3.1)) - 0.5;
+        float dist = length(f - off * 0.6);
+        float tw = 0.6 + 0.4 * sin(uTime * (1.5 + r * 3.0) + r * 60.0);
+        float b = smoothstep(0.12, 0.0, dist) * (r - 0.965) / 0.035 * tw;
+        col += vec3(0.85, 0.9, 1.0) * b * 1.6 * uStars * smoothstep(0.05, 0.3, d.y);
+      }
+    }
+    // ---------- 月亮：淡黄白色的月盘 + 一圈朦胧的月晕 ----------
+    float m = max(dot(d, uMoonDir), 0.0);
+    vec3 moonCol = vec3(1.0, 0.96, 0.86);
+    float disc = smoothstep(0.99955, 0.99975, m);
+    // 月面上淡淡的暗斑
+    float spots = sh(floor((d.xz - uMoonDir.xz) * 900.0)) * 0.12;
+    col += moonCol * disc * (1.8 - spots) * uNight * above;
+    col += vec3(0.55, 0.65, 0.95) * pow(m, 60.0) * 0.35 * uNight;   // 月晕
     // 太阳方向的大片霞光：贴近地平线最浓，沿地平线向两侧铺开
     vec2 sunXZ = normalize(uSunDir.xz);
     float azim = dot(normalize(d.xz + 1e-5), sunXZ) * 0.5 + 0.5;
@@ -43,10 +69,20 @@ export function Sky() {
     uMid: { value: PALETTE.skyMid },
     uHorizon: { value: PALETTE.horizon },
     uSun: { value: PALETTE.sun },
-    uSunDir: { value: sunDir },
+    uSunDir: { value: realSunDir },
     uGlow: { value: PALETTE.skyGlow },
     uBelt: { value: PALETTE.belt },
+    uMoonDir: { value: moonDir },
+    uNight: { value: 0 },
+    uStars: { value: 0 },
+    uTime: { value: 0 },
   }), []);
+  useFrame(({ clock }) => {
+    uniforms.uTime.value = clock.elapsedTime;
+    // 月亮：阴雨天被云遮住；星星：只有晴朗的夜里才看得到
+    uniforms.uNight.value = TOD.night * (1 - WEATHER.p.overcast * 0.9);
+    uniforms.uStars.value = TOD.night * WEATHER.p.stars;
+  });
   return (
     <mesh frustumCulled={false} renderOrder={-1}>
       <sphereGeometry args={[900, 48, 24]} />
@@ -193,7 +229,7 @@ export function Clouds({ count = 18 }) {
   const group = useRef();
   useFrame((_, dt) => {
     group.current.children.forEach((c, i) => {
-      c.position.x += clouds[i].speed * dt;
+      c.position.x += clouds[i].speed * dt * WU.wind.value;   // 风大时云飘得快
       if (c.position.x > 700) c.position.x = -700;
     });
   });
@@ -280,7 +316,8 @@ export function Cirrus({ count = 10 }) {
     const u = w.material.uniforms;
     u.uTime.value = clock.elapsedTime;
     u.uCover.value = TOD.streakCover;
-    u.uAlpha.value = w.always ? 0.5 + (TOD.streakAlpha - 0.5) * TOD.value : TOD.streakAlpha;
+    // 前 5 片卷云常驻（至少半透明），其余只在霞光 / 阴雨时出现
+    u.uAlpha.value = w.always ? Math.max(0.45, TOD.streakAlpha) : TOD.streakAlpha;
   }));
   return wisps.map((w) => (
     <mesh key={w.key} position={w.pos} rotation={[-Math.PI / 2, 0, w.rotZ]} material={w.material} renderOrder={-0.5}>
