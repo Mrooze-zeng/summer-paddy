@@ -86,7 +86,9 @@ export function Player({ sunRef, season }) {
     if (speed > 0.2) {
       let diff = Math.atan2(p.vel.x, p.vel.z) - p.facing;
       diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-      p.facing += diff * Math.min(1, dt * 12);
+      const dFacing = diff * Math.min(1, dt * 12);
+      p.facing += dFacing;
+      p.turn = dFacing / Math.max(dt, 1e-3);   // 转向角速度，人物转弯时会往内侧倾斜
     }
     if (wading && p.grounded && speed > 0.5) {
       t.rippleTimer -= dt;
@@ -97,7 +99,8 @@ export function Player({ sunRef, season }) {
 
     hero.current.position.copy(p.pos);
     hero.current.rotation.y = p.facing;
-    model.current.animate(dt, { speed, airborne: !p.grounded, wading, vy: p.vel.y });
+    if (speed <= 0.2) p.turn = 0;
+    model.current.animate(dt, { speed, airborne: !p.grounded, wading, vy: p.vel.y, turn: p.turn || 0 });
 
     // 脚下的柔和接触阴影：离地越高越淡越小
     const groundY = Math.max(g, waterY);

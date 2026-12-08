@@ -1,6 +1,6 @@
 import { forwardRef, useImperativeHandle, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { charToon, OUTLINE } from '../lib/materials.js';
+import { charToon, outlineFor } from '../lib/materials.js';
 
 // 原创角色：戴斗笠、脖子上搭着毛巾、背着捕虫网的乡下小孩
 const C = {
@@ -37,7 +37,7 @@ function Part({ geo, color, outline = false, rim, side, ...props }) {
   return (
     <group {...props}>
       <mesh geometry={geo} material={mat} castShadow />
-      {outline && <mesh geometry={geo} material={OUTLINE} />}
+      {outline && <mesh geometry={geo} material={outlineFor(color)} />}
     </group>
   );
 }
@@ -134,6 +134,7 @@ export const Character = forwardRef(function Character({ season = 'summer', ...p
   };
   const st = useRef({
     phase: 0, t: 0,
+    amp: 0, run: 0, air: 0, wade: 0, tuck: 0.6, turn: 0,
     blink: 3, blinkT: 0,
     look: 0, lookTarget: 0, lookTimer: 2,
     hatVel: 0, hatAng: 0, prevBob: 0,
@@ -141,86 +142,101 @@ export const Character = forwardRef(function Character({ season = 'summer', ...p
     lean: 0,
   });
 
+  // 所有关节都是“朝目标缓动”而不是直接设值：起步、停下、起跳、落地都会自然过渡
+  const ease = (obj, axis, target, k) => { obj.rotation[axis] += (target - obj.rotation[axis]) * k; };
+
   useImperativeHandle(ref, () => ({
-    animate(dt, { speed, airborne, wading, vy }) {
+    animate(dt, { speed, airborne, wading, vy, turn = 0 }) {
       const s = st.current;
       s.t += dt;
+      const k = (rate) => 1 - Math.exp(-dt * rate);
       const moving = speed > 0.3;
-      const running = speed > 5;
-      s.phase += dt * (moving ? 7.5 + speed * 1.1 : 0);
-      const p = s.phase;
-      const amp = moving ? Math.min(speed / 4.5, 1.25) : 0;
 
-      // ---------- 腿 ----------
-      const legSwing = Math.sin(p) * amp * (wading ? 0.55 : 0.7);
-      const kneeL = Math.max(0, Math.sin(p + 1.3)) * amp * (wading ? 1.4 : 0.9);
-      const kneeR = Math.max(0, Math.sin(p + 1.3 + Math.PI)) * amp * (wading ? 1.4 : 0.9);
-      const { legL, legR, armL, armR } = r;
-      if (airborne) {
-        const tuck = vy > 0 ? 1 : 0.6;
-        legL.current.hip.rotation.x = -0.9 * tuck; legL.current.knee.rotation.x = 1.4 * tuck;
-        legR.current.hip.rotation.x = -0.3 * tuck; legR.current.knee.rotation.x = 0.8 * tuck;
-      } else {
-        legL.current.hip.rotation.x = -legSwing - (wading ? kneeL * 0.35 : 0);
-        legR.current.hip.rotation.x = legSwing - (wading ? kneeR * 0.35 : 0);
-        legL.current.knee.rotation.x = kneeL;
-        legR.current.knee.rotation.x = kneeR;
-      }
-
-      // ---------- 手臂 ----------
+      // ---------- 动作强度平滑过渡 ----------
+      s.amp += ((moving ? Math.min(speed / 4.5, 1.25) : 0) - s.amp) * k(5);
+      s.run += ((speed > 5 ? 1 : 0) - s.run) * k(4);
+      s.air += ((airborne ? 1 : 0) - s.air) * k(10);
+      s.wade += ((wading ? 1 : 0) - s.wade) * k(4);
+      s.tuck += ((vy > 0 ? 1 : 0.6) - s.tuck) * k(6);
+      s.turn += (THREE.MathUtils.clamp(turn, -4, 4) - s.turn) * k(5);
+      if (s.amp > 0.02) s.phase += dt * (7 + speed * 1.1);
+      const { amp, run, air, wade, tuck } = s;
+      const ground = 1 - air, p = s.phase;
       const breath = Math.sin(s.t * 2.2);
-      if (airborne) {
-        armL.current.upper.rotation.set(-2.5, 0, -0.25); armL.current.elbow.rotation.x = -0.5;
-        armR.current.upper.rotation.set(-2.5, 0, 0.25); armR.current.elbow.rotation.x = -0.5;
-      } else {
-        const out = wading ? 0.45 : 0.1;                  // 蹚水时张开手臂保持平衡
-        armL.current.upper.rotation.set(legSwing * 0.9 + breath * 0.02, 0, -out - breath * 0.015);
-        armR.current.upper.rotation.set(-legSwing * 0.9 + breath * 0.02, 0, out + breath * 0.015);
-        armL.current.elbow.rotation.x = -0.25 - Math.max(0, legSwing) * (running ? 1.2 : 0.6);
-        armR.current.elbow.rotation.x = -0.25 - Math.max(0, -legSwing) * (running ? 1.2 : 0.6);
-      }
+      const idle = 1 - Math.min(amp, 1);
 
-      // ---------- 身体：上下颠、前倾、呼吸、落地压扁 ----------
+      // ---------- 腿：大腿摆动，膝盖在后摆时弯曲；站着时膝盖也微微弯，不僵直 ----------
+      const swing = Math.sin(p) * amp * (0.7 - 0.15 * wade);
+      const kneeA = Math.max(0, Math.sin(p + 1.3)) * amp * (0.9 + 0.5 * wade);
+      const kneeB = Math.max(0, Math.sin(p + 1.3 + Math.PI)) * amp * (0.9 + 0.5 * wade);
+      const { legL, legR, armL, armR } = r;
+      const kl = k(18);
+      ease(legL.current.hip, 'x', ground * (-swing - wade * kneeA * 0.35) + air * -0.9 * tuck, kl);
+      ease(legR.current.hip, 'x', ground * (swing - wade * kneeB * 0.35) + air * -0.3 * tuck, kl);
+      ease(legL.current.knee, 'x', ground * (kneeA + 0.06) + air * 1.4 * tuck, kl);
+      ease(legR.current.knee, 'x', ground * (kneeB + 0.06) + air * 0.8 * tuck, kl);
+
+      // ---------- 手臂：和腿反向摆动，小臂比大臂慢半拍（跟随），站着时轻轻晃 ----------
+      const lag = Math.sin(p - 0.6) * amp * 0.7;
+      const ka = k(11);
+      const out = 0.1 + 0.35 * wade;                 // 蹚水时张开手臂保持平衡
+      ease(armL.current.upper, 'x', ground * (swing * 0.85 + breath * 0.025 + Math.sin(s.t * 0.9) * 0.05 * idle) + air * -2.3, ka);
+      ease(armR.current.upper, 'x', ground * (-swing * 0.85 + breath * 0.025 + Math.sin(s.t * 0.9 + 1.7) * 0.05 * idle) + air * -2.3, ka);
+      ease(armL.current.upper, 'z', ground * (-out - breath * 0.015) + air * -0.35, ka);
+      ease(armR.current.upper, 'z', ground * (out + breath * 0.015) + air * 0.35, ka);
+      ease(armL.current.elbow, 'x', ground * (-0.3 - Math.max(0, lag) * (0.6 + 0.7 * run)) + air * -0.6, k(8));
+      ease(armR.current.elbow, 'x', ground * (-0.3 - Math.max(0, -lag) * (0.6 + 0.7 * run)) + air * -0.6, k(8));
+
+      // ---------- 身体：上下颠、左右重心转移、肩胯扭转、前倾、转弯侧倾、呼吸 ----------
       if (s.wasAir && !airborne) s.squash = 1;
       s.wasAir = airborne;
-      s.squash = Math.max(0, s.squash - dt * 5);
-      const bob = moving && !airborne ? Math.abs(Math.cos(p)) * 0.05 * amp : 0;
-      r.body.current.position.y = bob;
-      const sq = Math.sin(s.squash * Math.PI) * 0.12;
-      r.body.current.scale.set(1 + sq * 0.5, 1 - sq, 1 + sq * 0.5);
-      s.lean += ((running ? 0.2 : moving ? 0.07 : 0) + (airborne ? -0.08 : 0) - s.lean) * Math.min(1, dt * 6);
-      r.body.current.rotation.x = s.lean;
+      s.squash = Math.max(0, s.squash - dt * 4);
+      const bob = ground * Math.abs(Math.cos(p)) * 0.045 * amp;
+      const body = r.body.current;
+      body.position.y = bob;
+      body.position.x += (ground * Math.sin(p) * 0.02 * amp - body.position.x) * k(10);
+      const sq = Math.sin(s.squash * Math.PI) * 0.08;
+      body.scale.set(1 + sq * 0.5, 1 - sq, 1 + sq * 0.5);
+      s.lean += ((0.07 * Math.min(amp, 1) + 0.13 * run) * ground - 0.08 * air - s.lean) * k(5);
+      ease(body, 'x', s.lean, 1);
+      const twist = Math.sin(p) * 0.09 * amp * ground;
+      ease(body, 'y', twist, k(10));
+      const roll = Math.sin(p) * 0.04 * amp * ground + Math.sin(s.t * 0.8) * 0.012 * idle - s.turn * 0.05;
+      ease(body, 'z', roll, k(8));
       r.torso.current.scale.set(1 + breath * 0.012, 1 + breath * 0.008, 1 + breath * 0.012);
 
-      // ---------- 头：东张西望 ----------
+      // ---------- 头：东张西望（慢慢转过去），抵消身体扭转，保持视线稳定 ----------
       s.lookTimer -= dt;
       if (s.lookTimer <= 0) {
-        s.lookTarget = moving ? (Math.random() - 0.5) * 0.4 : (Math.random() - 0.5) * 1.3;
-        s.lookTimer = 1.5 + Math.random() * 3;
+        s.lookTarget = moving ? (Math.random() - 0.5) * 0.4 : (Math.random() - 0.5) * 1.2;
+        s.lookTimer = 1.8 + Math.random() * 3;
       }
-      s.look += (s.lookTarget - s.look) * Math.min(1, dt * 3);
-      r.head.current.rotation.y = s.look;
-      r.head.current.rotation.z = moving ? Math.sin(p * 0.5) * 0.04 : Math.sin(s.t * 0.7) * 0.03;
-      r.head.current.rotation.x = -s.lean * 0.6 + (moving ? 0 : Math.sin(s.t * 0.5) * 0.04);
+      s.look += (s.lookTarget - s.look) * k(2.5);
+      const head = r.head.current;
+      ease(head, 'y', s.look - twist * 0.8 + s.turn * 0.06, k(10));
+      ease(head, 'z', -roll * 0.6 + Math.sin(s.t * 0.7) * 0.025 * idle, k(8));
+      ease(head, 'x', -s.lean * 0.6 + Math.sin(s.t * 0.5) * 0.035 * idle + air * -0.1, k(8));
 
-      // ---------- 眨眼 ----------
+      // ---------- 眨眼：快速闭上、稍慢睁开 ----------
       s.blink -= dt;
-      if (s.blink <= 0) { s.blinkT = 0.14; s.blink = 2 + Math.random() * 3.5; }
+      if (s.blink <= 0) { s.blinkT = 0.18; s.blink = 2 + Math.random() * 3.5; }
       s.blinkT = Math.max(0, s.blinkT - dt);
-      const eyeY = s.blinkT > 0 ? 0.12 : 1;
+      const bp = 1 - s.blinkT / 0.18;
+      const eyeY = s.blinkT > 0 ? 1 - 0.88 * Math.sin(Math.PI * Math.pow(bp, 0.7)) : 1;
       r.eyeL.current.scale.y = r.eyeR.current.scale.y = eyeY;
 
-      // ---------- 斗笠：弹簧滞后，跟着颠簸晃 ----------
-      const accel = (bob - s.prevBob) / Math.max(dt, 1e-3) + (airborne ? vy * 0.15 : 0);
+      // ---------- 帽子：柔和的弹簧滞后 ----------
+      const accel = (bob - s.prevBob) / Math.max(dt, 1e-3) + air * vy * 0.12;
       s.prevBob = bob;
-      s.hatVel += (-s.hatAng * 90 - s.hatVel * 9 - accel * 1.2) * dt;
+      s.hatVel += (-s.hatAng * 60 - s.hatVel * 7 - accel * 1.0) * dt;
       s.hatAng += s.hatVel * dt;
-      r.hat.current.rotation.x = -0.12 + THREE.MathUtils.clamp(s.hatAng, -0.25, 0.25);
+      r.hat.current.rotation.x = -0.12 + THREE.MathUtils.clamp(s.hatAng, -0.22, 0.22);
+      r.hat.current.rotation.z = -roll * 0.4;
 
-      // ---------- 毛巾两端：随步伐摆动、跑起来往后飘 ----------
-      const flow = -Math.min(speed / 7, 1) * 0.7;
-      r.towelL.current.rotation.x = flow + Math.sin(p + 0.6) * 0.18 * amp;
-      r.towelR.current.rotation.x = flow + Math.sin(p + 2.2) * 0.18 * amp;
+      // ---------- 毛巾 / 围巾：随步伐摆动、跑起来往后飘 ----------
+      const flow = -Math.min(speed / 7, 1) * 0.7 - air * 0.3;
+      ease(r.towelL.current, 'x', flow + Math.sin(p + 0.6) * 0.18 * amp, k(6));
+      ease(r.towelR.current, 'x', flow + Math.sin(p + 2.2) * 0.18 * amp, k(6));
     },
   }));
 
