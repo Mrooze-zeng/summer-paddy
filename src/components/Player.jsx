@@ -2,7 +2,9 @@ import { useMemo, useRef } from 'react';
 import { getForest } from '../lib/forest.js';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { heightAt, waterLevelAt, surfaceAt } from '../lib/world.js';
+import { heightAt, waterLevelAt, surfaceAt, outsideField } from '../lib/world.js';
+import { roadQuery, riverQuery, ROAD, RIVER } from '../lib/corridor.js';
+import { SU } from '../lib/seasons.js';
 import { sunDir } from '../lib/palette.js';
 import { LAYOUT } from '../lib/layout.js';
 import { store } from '../store.js';
@@ -13,6 +15,16 @@ const WALK = 4.2, RUN = 7.2, WADE = 0.62;
 // 稻田里的树、小屋等 + 山脚的树林（树林只取角色能走到的范围）
 const COLLIDERS = [...LAYOUT.colliders, ...getForest().colliders];
 const LIMIT = 170;
+
+// 脚下是什么地面：决定脚步声
+function groundKind(x, z, surf, wading) {
+  if (wading) return 'water';
+  if (surf.frozen) return 'ice';
+  if (roadQuery(x, z).d < ROAD.half + 0.4) return 'asphalt';
+  if (SU.snow.value > 0.5) return 'snow';
+  if (riverQuery(x, z).d < RIVER.half + 2.4) return 'pebble';
+  return outsideField(x, z) < 0.5 ? 'dirt' : 'grass';
+}
 
 // 角色移动 + 跳跃 + 碰撞，第三人称相机跟随，阳光阴影相机跟随
 export function Player({ sunRef, season }) {
@@ -80,6 +92,11 @@ export function Player({ sunRef, season }) {
     const g = surfaceAt(p.pos.x, p.pos.z).ground;
     if (p.pos.y <= g) {
       if (!p.grounded && g < waterY) ripple(3);
+      // 落地声：下落越快越重
+      if (!p.grounded && p.vel.y < -2) {
+        const s2 = surfaceAt(p.pos.x, p.pos.z);
+        store.footstep(groundKind(p.pos.x, p.pos.z, s2, s2.ground < s2.water - 0.02), Math.min(2.2, 1.2 - p.vel.y * 0.1));
+      }
       p.pos.y = g; p.vel.y = 0; p.grounded = true;
     } else if (p.pos.y > g + 0.05) {
       p.grounded = false;
@@ -103,7 +120,8 @@ export function Player({ sunRef, season }) {
     hero.current.position.copy(p.pos);
     hero.current.rotation.y = p.facing;
     if (speed <= 0.2) p.turn = 0;
-    model.current.animate(dt, { speed, airborne: !p.grounded, wading, vy: p.vel.y, turn: p.turn || 0 });
+    const anim = model.current.animate(dt, { speed, airborne: !p.grounded, wading, vy: p.vel.y, turn: p.turn || 0 });
+    if (anim?.footDown) store.footstep(groundKind(p.pos.x, p.pos.z, surf, wading), speed > 5 ? 1.35 : 0.9 + speed * 0.04);
 
     // 脚下的柔和接触阴影：离地越高越淡越小
     const groundY = Math.max(g, waterY);

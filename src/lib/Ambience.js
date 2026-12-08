@@ -490,6 +490,108 @@ export class Ambience {
     this.frogGain.gain.setTargetAtTime(L.frogs, t, 1.5);
   }
 
+  // ---------- 脚步声 ----------
+  // kind：grass 草地 / dirt 田埂土路 / asphalt 柏油路 / pebble 卵石滩 / water 蹚水 / snow 雪地 / ice 冰面
+  // k：力度（跑步更重，落地最重）。每一步的音色、音高、音量都随机一点，听起来不会机械重复。
+  footstep(kind = "grass", k = 1) {
+    if (!this.running || !this.pink) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime + 0.005;
+    const r = () => Math.random();
+    const vol = 0.24 * k * (0.85 + r() * 0.3);
+    // 一段带滤波的噪声：src 噪声缓冲，type/freq/q 滤波，a 起音，d 衰减
+    const burst = (buf, type, freq, q, a, d, v, at = t) => {
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const f = this.filter(type, freq, q);
+      const g = this.gainNode(0);
+      g.gain.setValueAtTime(0, at);
+      g.gain.linearRampToValueAtTime(v, at + a);
+      g.gain.exponentialRampToValueAtTime(0.0005, at + a + d);
+      chain(src, f, g, this.master);
+      src.start(at, r() * (buf.duration - 1));
+      src.stop(at + a + d + 0.05);
+      return f;
+    };
+    // 低沉的“咚”：脚掌着地的重量感
+    const thump = (freq, d, v) => {
+      const o = ctx.createOscillator();
+      o.frequency.setValueAtTime(freq * (0.9 + r() * 0.2), t);
+      o.frequency.exponentialRampToValueAtTime(freq * 0.55, t + d);
+      const g = this.gainNode(0);
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(v, t + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.0005, t + d);
+      chain(o, g, this.master);
+      o.start(t);
+      o.stop(t + d + 0.02);
+    };
+    // 一串细碎的颗粒声（卵石、雪）
+    const grains = (n, span, fLo, fHi, d, v) => {
+      for (let i = 0; i < n; i++) {
+        const at = t + r() * span;
+        burst(this.pink, "bandpass", fLo + r() * (fHi - fLo), 4, 0.002, d * (0.6 + r() * 0.8), v * (0.5 + r() * 0.6), at);
+      }
+    };
+
+    switch (kind) {
+      case "water": {
+        // 哗：水被踢开，滤波频率往上扫；再加一点低频的水声和几滴溅起的水珠
+        const f = burst(this.pink, "bandpass", 700, 1.2, 0.02, 0.26, vol * 1.8);
+        f.frequency.setValueAtTime(600 + r() * 200, t);
+        f.frequency.exponentialRampToValueAtTime(2200 + r() * 800, t + 0.18);
+        burst(this.brown, "lowpass", 380, 0.7, 0.03, 0.22, vol * 0.55);
+        grains(3 + Math.floor(r() * 3), 0.25, 2200, 4200, 0.03, vol * 0.59);
+        break;
+      }
+      case "asphalt":
+        // 嗒：鞋底拍在硬路面上，短而清脆
+        burst(this.pink, "highpass", 1400 + r() * 600, 0.7, 0.002, 0.045, vol * 1.53);
+        burst(this.pink, "bandpass", 700, 1.5, 0.002, 0.03, vol * 0.85);
+        thump(210, 0.06, vol * 0.24);
+        if (k > 1.1) burst(this.pink, "bandpass", 3000, 1, 0.01, 0.07, vol * 0.42); // 跑步时的鞋底摩擦
+        break;
+      case "pebble":
+        // 咔啦：卵石互相挤碰
+        grains(5 + Math.floor(r() * 4), 0.08, 1800, 4800, 0.025, vol * 1.19);
+        burst(this.pink, "bandpass", 900, 1, 0.004, 0.06, vol * 0.68);
+        thump(154, 0.07, vol * 0.21);
+        break;
+      case "snow":
+        // 咯吱：雪被压实，一串密集的细碎颗粒
+        grains(9 + Math.floor(r() * 5), 0.13, 1200, 3200, 0.02, vol * 0.94);
+        burst(this.pink, "lowpass", 900, 0.6, 0.03, 0.12, vol * 0.77);
+        thump(125, 0.07, vol * 0.14);
+        break;
+      case "ice":
+        // 冰面：硬而亮的一声，带一点点余音
+        burst(this.pink, "highpass", 2500, 0.8, 0.001, 0.03, vol * 1.19);
+        thump(251, 0.05, vol * 0.21);
+        {
+          const o = ctx.createOscillator();
+          o.frequency.value = 1500 + r() * 900;
+          const g = this.gainNode(0);
+          g.gain.setValueAtTime(vol * 0.06, t);
+          g.gain.exponentialRampToValueAtTime(0.0003, t + 0.18);
+          chain(o, g, this.master);
+          o.start(t);
+          o.stop(t + 0.2);
+        }
+        break;
+      case "dirt":
+        // 田埂：踩实的泥土，闷一些，带一点草叶的沙沙
+        burst(this.brown, "lowpass", 500, 0.7, 0.005, 0.07, vol * 0.55);
+        burst(this.pink, "bandpass", 1800 + r() * 800, 1.2, 0.01, 0.06, vol * 0.59);
+        thump(140, 0.07, vol * 0.28);
+        break;
+      default:
+        // 草地：软软的一脚，草叶沙沙
+        burst(this.pink, "bandpass", 1400 + r() * 1200, 0.9, 0.015, 0.09, vol * 1.02);
+        burst(this.brown, "lowpass", 400, 0.7, 0.008, 0.06, vol * 0.3);
+        thump(125, 0.06, vol * 0.17);
+    }
+  }
+
   // 雷声：先是一声闷响，再是长长的隆隆滚动（棕噪声 + 低通扫频 + 缓慢衰减）
   thunder(delay = 1, volume = 1) {
     if (!this.running) return;

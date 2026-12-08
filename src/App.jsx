@@ -39,6 +39,7 @@ export default function App() {
   // 环境音跟随时刻、天气变化；打雷时播放雷声
   useEffect(() => {
     WEATHER.onThunder = (delay, volume) => ambience.thunder(delay, volume);
+    store.footstep = (kind, k) => ambience.footstep(kind, k);
     const id = setInterval(() => ambience.updateEnv({ hour: TOD.hour, rain: WEATHER.p.rain, wind: WEATHER.p.wind }), 500);
     return () => { clearInterval(id); WEATHER.onThunder = null; };
   }, [ambience]);

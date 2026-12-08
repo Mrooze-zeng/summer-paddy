@@ -159,7 +159,10 @@ export const Character = forwardRef(function Character({ season = 'summer', ...p
       s.wade += ((wading ? 1 : 0) - s.wade) * k(4);
       s.tuck += ((vy > 0 ? 1 : 0.6) - s.tuck) * k(6);
       s.turn += (THREE.MathUtils.clamp(turn, -4, 4) - s.turn) * k(5);
+      const prevPhase = s.phase;
       if (s.amp > 0.02) s.phase += dt * (7 + speed * 1.1);
+      // 脚着地的时刻（身体最低点，cos(phase) 过零）：返回给 <Player> 播放脚步声
+      const footDown = Math.floor((s.phase - Math.PI / 2) / Math.PI) !== Math.floor((prevPhase - Math.PI / 2) / Math.PI);
       const { amp, run, air, wade, tuck } = s;
       const ground = 1 - air, p = s.phase;
       const breath = Math.sin(s.t * 2.2);
@@ -237,6 +240,7 @@ export const Character = forwardRef(function Character({ season = 'summer', ...p
       const flow = -Math.min(speed / 7, 1) * 0.7 - air * 0.3;
       ease(r.towelL.current, 'x', flow + Math.sin(p + 0.6) * 0.18 * amp, k(6));
       ease(r.towelR.current, 'x', flow + Math.sin(p + 2.2) * 0.18 * amp, k(6));
+      return { footDown: footDown && !airborne && speed > 0.4 };
     },
   }));
 
