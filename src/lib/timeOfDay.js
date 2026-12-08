@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PALETTE, TOD, sunDir } from './palette.js';
+import { SEASON, stepSeason } from './seasons.js';
 
 // 两个时间段的完整参数。颜色可以写成 [颜色, 亮度倍数]，亮度 > 1 的部分会被辉光放大。
 const PRESETS = {
@@ -60,15 +61,25 @@ export function applyTimeOfDay(t) {
   TOD.fogNear = lerp(a.fogNear, b.fogNear, t);
   TOD.fogFar = lerp(a.fogFar, b.fogFar, t);
   TOD.value = t;
+  // 季节色调叠加在时间段之上（例如冬天的光更冷、天更淡）
+  const st = SEASON.tint;
+  PALETTE.zenith.multiply(st.zenith);
+  PALETTE.skyMid.multiply(st.zenith);
+  PALETTE.horizon.multiply(st.horizon);
+  PALETTE.fog.multiply(st.fog);
+  PALETTE.sunLight.multiply(st.sunLight);
+  PALETTE.hemiSky.multiply(st.hemiSky);
+  TOD.sunIntensity *= st.sunMul;
 }
 
-// 每帧推进过渡（约 5 秒），返回是否仍在变化
+// 每帧推进时间段（约 5 秒）和季节（约 3 秒）的过渡
 export function stepTimeOfDay(dt) {
+  stepSeason(dt);
   const d = TOD.target - TOD.value;
-  if (Math.abs(d) < 1e-4) return false;
   const step = Math.sign(d) * Math.min(Math.abs(d), dt / 5);
+  // 每帧都重新计算（季节过渡也会改变配色），开销只是几十次颜色插值
   applyTimeOfDay(THREE.MathUtils.clamp(TOD.value + step, 0, 1));
-  return true;
+  return Math.abs(d) > 1e-4;
 }
 
 // 初始状态：支持网址 ?time=dusk

@@ -7,6 +7,8 @@ import { PALETTE, TOD, sunDir, mulberry } from '../lib/palette.js';
 import { CLOUD_SHADOW_GLSL } from '../lib/cloudShadow.js';
 import { createFoliageMaterial, setInstances } from '../lib/foliage.js';
 import { store } from '../store.js';
+import { SU } from '../lib/seasons.js';
+import { withSnow } from '../lib/seasonShader.js';
 
 // ---------- 河水：顺流移动的波纹、天空倒影、岸边白沫，浅处能看见河底卵石 ----------
 const vertexShader = /* glsl */`
@@ -25,6 +27,7 @@ const vertexShader = /* glsl */`
 const fragmentShader = /* glsl */`
   uniform float uTime;
   uniform vec3 uSunDir, uZenith, uMid, uHorizon, uSun, uMud;
+  uniform float uIce;
   varying vec2 vUv;
   varying vec3 vWorld;
   #include <fog_pars_fragment>
@@ -57,8 +60,19 @@ const fragmentShader = /* glsl */`
     float edge = 1.0 - abs(vUv.x * 2.0 - 1.0);
     float foam = smoothstep(0.16, 0.02, edge) * smoothstep(0.45, 0.75, n(vec2(vUv.x * 30.0, vUv.y * 2.0 - uTime * 1.5)));
     col = mix(col, vec3(0.95, 0.93, 0.88) * (0.6 + 0.4 * shade), foam * 0.6);
+
+    // 冬天结冰：白蓝色冰面、细裂纹、斑驳的积雪，几乎不反光
+    vec2 ip = vWorld.xz;
+    float crack = smoothstep(0.035, 0.0, abs(n(ip * 0.9) - 0.5)) + smoothstep(0.03, 0.0, abs(n(ip * 2.3 + 5.0) - 0.5)) * 0.6;
+    vec3 ice = mix(vec3(0.70, 0.80, 0.88), vec3(0.88, 0.93, 0.97), n(ip * 0.25));
+    ice -= crack * 0.12;
+    ice = mix(ice, vec3(0.94, 0.95, 0.98), smoothstep(0.5, 0.72, n(ip * 0.18 + 3.0)));
+    ice *= 0.75 + 0.25 * shade;
+    // 冬天两岸结冰，只有河心还在流
+    float frozen = uIce * smoothstep(0.62, 0.38, edge + (n(ip * 0.6) - 0.5) * 0.15);
+    col = mix(col, ice, frozen);
     // 中间深、两岸浅且更透明
-    float alpha = mix(0.45, 0.9, smoothstep(0.0, 0.4, edge));
+    float alpha = mix(mix(0.45, 0.9, smoothstep(0.0, 0.4, edge)), 1.0, frozen);
     gl_FragColor = vec4(col, alpha);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -85,6 +99,7 @@ export function RiverWater() {
       uSun: { value: PALETTE.sun },
       uMud: { value: PALETTE.waterMud },
       uCsStrength: TOD.cloudShadow,
+      uIce: SU.ice,
     });
     return { geometry, material };
   }, []);
@@ -116,6 +131,7 @@ const PEBBLE_COLORS = ['#b9b3a5', '#a49c8c', '#cfc8b8', '#8e8a80', '#c2ab8e', '#
 export function Pebbles({ max = 11000 }) {
   const ref = useRef();
   const geo = useMemo(() => new THREE.IcosahedronGeometry(1, 1), []);
+  const pebbleMat = useMemo(() => withSnow(new THREE.MeshLambertMaterial(), 0.8), []); // 冬天石头顶上积雪
   useLayoutEffect(() => {
     const rand = mulberry(4040);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
@@ -137,9 +153,7 @@ export function Pebbles({ max = 11000 }) {
     ref.current.instanceColor.needsUpdate = true;
   }, [max]);
   return (
-    <instancedMesh ref={ref} args={[geo, undefined, max]} receiveShadow castShadow={false}>
-      <meshLambertMaterial />
-    </instancedMesh>
+    <instancedMesh ref={ref} args={[geo, pebbleMat, max]} receiveShadow castShadow={false} />
   );
 }
 
@@ -210,11 +224,7 @@ export function Reeds({ density = 40 }) {
   }, [density]);
 
   const material = useMemo(() => {
-    const m = createFoliageMaterial({ stiff: 1.35 });
-    m.uniforms.uBase.value.set('#43572a');
-    m.uniforms.uMid.value.set('#7e9a4a');
-    m.uniforms.uTip.value.set('#e2d3b2'); // 芦花：米黄偏银
-    return m;
+    return createFoliageMaterial({ stiff: 1.35, kind: 'reeds' }); // 颜色随季节变化（lib/seasons.js）
   }, []);
   useFrame(({ clock }) => {
     material.uniforms.uTime.value = clock.elapsedTime;

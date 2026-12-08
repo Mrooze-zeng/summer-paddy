@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { heightAt, waterLevelAt } from '../lib/world.js';
+import { heightAt, waterLevelAt, surfaceAt } from '../lib/world.js';
 import { sunDir } from '../lib/palette.js';
 import { LAYOUT } from '../lib/layout.js';
 import { store } from '../store.js';
@@ -12,7 +12,7 @@ const WALK = 4.2, RUN = 7.2, WADE = 0.62;
 const LIMIT = 170;
 
 // 角色移动 + 跳跃 + 碰撞，第三人称相机跟随，阳光阴影相机跟随
-export function Player({ sunRef }) {
+export function Player({ sunRef, season }) {
   const hero = useRef();
   const model = useRef();
   const blob = useRef();
@@ -48,8 +48,9 @@ export function Player({ sunRef }) {
     const rx = Math.cos(input.yaw), rz = -Math.sin(input.yaw);
     const dx = fx * ay + rx * ax, dz = fz * ay + rz * ax;
 
-    const waterY = waterLevelAt(p.pos.x, p.pos.z);
-    const wading = heightAt(p.pos.x, p.pos.z) < waterY - 0.02;
+    const surf = surfaceAt(p.pos.x, p.pos.z);   // 冬天结冰的地方可以直接走在冰面上
+    const waterY = surf.water;
+    const wading = surf.ground < waterY - 0.02;
     const ripple = (splash) => store.spawnRipple(p.pos.x, p.pos.z, splash, waterY);
     const maxSpeed = (input.running ? RUN : WALK) * (wading ? WADE : 1);
     const accel = Math.min(1, (p.grounded ? 14 : 4) * dt);
@@ -73,7 +74,7 @@ export function Player({ sunRef }) {
     p.pos.x = THREE.MathUtils.clamp(p.pos.x, -LIMIT, LIMIT);
     p.pos.z = THREE.MathUtils.clamp(p.pos.z, -LIMIT, LIMIT);
 
-    const g = heightAt(p.pos.x, p.pos.z);
+    const g = surfaceAt(p.pos.x, p.pos.z).ground;
     if (p.pos.y <= g) {
       if (!p.grounded && g < waterY) ripple(3);
       p.pos.y = g; p.vel.y = 0; p.grounded = true;
@@ -135,7 +136,7 @@ export function Player({ sunRef }) {
   return (
     <>
       <group ref={hero}>
-        <Character ref={model} />
+        <Character ref={model} season={season} />
       </group>
       <mesh ref={blob} rotation-x={-Math.PI / 2} renderOrder={1}>
         <planeGeometry args={[0.9, 0.9]} />

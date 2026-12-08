@@ -6,6 +6,7 @@ import { getRiverPath, RIVER } from '../lib/corridor.js';
 import { charToon, OUTLINE } from '../lib/materials.js';
 import { mulberry } from '../lib/palette.js';
 import { store } from '../store.js';
+import { SEASON } from '../lib/seasons.js';
 
 // 白鹭：几只站在河边浅水和水田里，人走近会飞走；另外隔一阵会有一两只从头顶飞过。
 
@@ -179,9 +180,12 @@ export function Egrets() {
     const dt = Math.min(rawDt, 0.1);
     const player = store.player.pos;
 
+    // 冬天白鹭南飞，场景里没有它们
+    const present = SEASON.egrets > 0.5;
+
     // 隔一阵安排一次飞越：一只或两只，沿着大致平行于河或横穿稻田的方向
     flyoverTimer.current -= dt;
-    if (flyoverTimer.current <= 0) {
+    if (present && flyoverTimer.current <= 0) {
       flyoverTimer.current = 20 + Math.random() * 25;
       const free = birds.filter((b) => b.mode === 'hidden');
       const n = Math.min(free.length, Math.random() < 0.5 ? 1 : 2);
@@ -201,8 +205,8 @@ export function Egrets() {
     birds.forEach((b, i) => {
       const r = refs.current[i];
       if (!r) return;
-      r.root.visible = b.mode !== 'hidden';
-      if (b.mode === 'hidden') return;
+      r.root.visible = present && b.mode !== 'hidden';
+      if (!present || b.mode === 'hidden') return;
 
       if (b.mode === 'stand') {
         b.fly = Math.max(0, b.fly - dt * 3);

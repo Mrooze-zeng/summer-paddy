@@ -20,7 +20,7 @@ import { Effects } from './Effects.jsx';
 // 调试：URL 加 ?off=fx,bloom,pollen,butterflies,meadow,flowers,dragonflies 可以关闭对应图层（排查性能时用）
 export const OFF = new Set((new URLSearchParams(location.search).get('off') || '').split(','));
 
-export function Scene({ riceColors, onRiceCount, quality = 'high' }) {
+export function Scene({ season, onRiceCount, quality = 'high' }) {
   const gl = useThree((s) => s.gl);
   const sun = useRef();
   const hemi = useRef();
@@ -81,7 +81,7 @@ export function Scene({ riceColors, onRiceCount, quality = 'high' }) {
       <Terrain />
 
       {/* 稻田与植被 */}
-      <Rice {...riceColors} step={high ? 0.5 : 0.62} onCount={onRiceCount} />
+      <Rice step={high ? 0.5 : 0.62} onCount={onRiceCount} />
       {!OFF.has('meadow') && <Meadow count={high ? 60000 : 22000} />}
       <DikeTufts />
       {!OFF.has('flowers') && <Wildflowers count={high ? 5000 : 2500} />}
@@ -107,7 +107,7 @@ export function Scene({ riceColors, onRiceCount, quality = 'high' }) {
       {!OFF.has('reeds') && <Reeds density={high ? 40 : 16} />}
       {!OFF.has('egrets') && <Egrets />}
 
-      <Player sunRef={sun} />
+      <Player sunRef={sun} season={season} />
 
       {high && !OFF.has('fx') && <Effects />}
     </>

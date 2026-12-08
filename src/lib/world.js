@@ -1,5 +1,6 @@
 // 世界的共享参数与地形高度函数（地形网格、稻子摆放、角色行走都依赖它）
-import { carve, riverWaterAt } from './corridor.js';
+import { carve, riverWaterAt, riverQuery, RIVER } from './corridor.js';
+import { SU } from './seasons.js';
 
 export const FIELD = {
   half: 70,        // 稻田区域半宽（米）
@@ -77,4 +78,15 @@ export function heightAt(x, z) {
 export function waterLevelAt(x, z) {
   if (outsideField(x, z) < 0.5) return FIELD.water;
   return riverWaterAt(x, z);
+}
+
+// 角色脚下的表面：冬天水田整片结冰、河面两岸结冰，可以直接走在冰上
+export function surfaceAt(x, z) {
+  const ground = heightAt(x, z);
+  const water = waterLevelAt(x, z);
+  let frozen = false;
+  if (SU.ice.value > 0.5 && water > -Infinity) {
+    frozen = outsideField(x, z) < 0.5 || riverQuery(x, z).d > RIVER.half * 0.42;
+  }
+  return { ground: frozen ? Math.max(ground, water) : ground, water: frozen ? -Infinity : water, frozen };
 }

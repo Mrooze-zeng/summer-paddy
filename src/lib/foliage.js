@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { sunDir, PALETTE, TOD } from './palette.js';
 import { CLOUD_SHADOW_GLSL } from './cloudShadow.js';
+import { SU } from './seasons.js';
 
 // 稻子和草地共用的叶片着色器：风、阵风稻浪、角色推开、逆光透光
 const vertexShader = /* glsl */`
@@ -13,6 +14,7 @@ const vertexShader = /* glsl */`
   uniform vec3 uSunDir;
   uniform float uStiff;
   uniform float uGlowMix;
+  uniform float uGrow, uDensity, uDroop;   // 季节：高度、显示比例、下垂
   varying float vT;
   varying float vHue;
   varying float vGust;
@@ -22,7 +24,14 @@ const vertexShader = /* glsl */`
   #include <fog_pars_vertex>
   void main(){
     float s = sin(aParams.x), c = cos(aParams.x);
+    // 季节密度：随机值超过 uDensity 的那几丛直接隐藏（例如春天秧苗稀疏、冬天稻茬）
+    if (aParams.z > uDensity) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
     vec3 p = position * aParams.y;
+    // 季节生长：高度按 uGrow 缩放；秋天稻穗沉，叶尖向外下垂
+    float tt = aT * aT;
+    p.y *= uGrow;
+    p.xz *= mix(0.6, 1.0, clamp(uGrow, 0.0, 1.0)) * (1.0 + uDroop * tt * 1.2);
+    p.y -= uDroop * 0.3 * tt * aT * aParams.y * uGrow;
     p.xz = mat2(c, -s, s, c) * p.xz;
     vec3 world = aOffset + p;
 
@@ -58,6 +67,7 @@ const vertexShader = /* glsl */`
 const fragmentShader = /* glsl */`
   uniform vec3 uBase, uMid, uTip, uSun, uGlow, uTint;
   uniform float uTime;
+  uniform float uSnow;
   uniform float uGlowMix;
   varying vec2 vXZ;
   varying float vT;
@@ -73,6 +83,7 @@ const fragmentShader = /* glsl */`
     col *= 0.85 + vHue * 0.25;
     col += uSun * vGust * vT * 0.22;                     // 稻浪亮色波纹
     col *= mix(0.42, 1.0, smoothstep(0.0, 0.35, vT));    // 根部遮蔽
+    col = mix(col, vec3(0.92, 0.94, 0.97), uSnow * smoothstep(0.25, 0.95, vT) * (0.55 + vHue * 0.3)); // 冬天叶尖积雪
     // 逆光透光：叶尖发出暖色的光（亮度 > 1，交给辉光处理）
     float shade = cloudShadow(vXZ, uTime);
     col *= shade * uTint;
@@ -86,7 +97,7 @@ const fragmentShader = /* glsl */`
     #include <fog_fragment>
   }`;
 
-export function createFoliageMaterial({ stiff = 1 } = {}) {
+export function createFoliageMaterial({ stiff = 1, kind = 'rice' } = {}) {
   const material = new THREE.ShaderMaterial({
     fog: true,
     side: THREE.DoubleSide,
@@ -99,9 +110,6 @@ export function createFoliageMaterial({ stiff = 1 } = {}) {
         uPlayer: { value: new THREE.Vector3(0, -99, 0) },
         uWindDir: { value: new THREE.Vector2(0.8, 0.6).normalize() },
         uStiff: { value: stiff },
-        uBase: { value: new THREE.Color() },
-        uMid: { value: new THREE.Color() },
-        uTip: { value: new THREE.Color() },
       },
     ]),
   });
@@ -113,6 +121,9 @@ export function createFoliageMaterial({ stiff = 1 } = {}) {
     uTint: { value: PALETTE.foliageTint },
     uCsStrength: TOD.cloudShadow,
     uGlowMix: TOD.glowMix,
+    // 颜色、高度、密度、下垂都来自当前季节（稻田 / 草地 / 芦苇各一套）
+    ...SU[kind],
+    uSnow: SU.snow,
   });
   return material;
 }

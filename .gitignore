@@ -1,2 +1,3 @@
 node_modules
 dist
+rewrite_git.py

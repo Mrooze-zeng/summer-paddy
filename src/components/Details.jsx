@@ -3,7 +3,8 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { faceHeading } from '../lib/materials.js';
 import { FIELD, heightAt, dikeFactor, dikeDistance, outsideField } from '../lib/world.js';
-import { mulberry, sunDir, PALETTE, TOD } from '../lib/palette.js';
+import { mulberry, sunDir, TOD } from '../lib/palette.js';
+import { SU, SEASON } from '../lib/seasons.js';
 import { LAYOUT } from '../lib/layout.js';
 import { toon } from '../lib/materials.js';
 import { corridorClearance } from '../lib/corridor.js';
@@ -15,6 +16,12 @@ const _s = new THREE.Vector3(), _p = new THREE.Vector3(), _c = new THREE.Color()
 // ---------- 野花：田埂和田边草地上的小白花、黄花、紫花 ----------
 export function Wildflowers({ count = 5000 }) {
   const heads = useRef(), stems = useRef();
+  const placed = useRef(0);
+  // 季节：春天开满、夏天七成、秋天零星、冬天没有（实例本身是随机顺序，取前 N 个即均匀变少）
+  useFrame(() => {
+    const n = Math.floor(placed.current * SEASON.flowers);
+    if (heads.current.count !== n) heads.current.count = stems.current.count = n;
+  });
   const geos = useMemo(() => {
     const head = new THREE.IcosahedronGeometry(0.055, 0);
     head.scale(1, 0.55, 1);
@@ -50,7 +57,8 @@ export function Wildflowers({ count = 5000 }) {
       heads.current.setColorAt(n, _c.set(palette[Math.floor(rand() * palette.length)]));
       n++;
     }
-    heads.current.count = stems.current.count = n;
+    placed.current = n;
+    heads.current.count = stems.current.count = Math.floor(n * SEASON.flowers);
     heads.current.instanceMatrix.needsUpdate = stems.current.instanceMatrix.needsUpdate = true;
     heads.current.instanceColor.needsUpdate = true;
   }, [count]);
@@ -92,6 +100,7 @@ export function Duckweed({ count = 9000 }) {
     ref.current.instanceMatrix.needsUpdate = true;
     ref.current.instanceColor.needsUpdate = true;
   }, [count]);
+  useFrame(() => { ref.current.visible = SU.ice.value < 0.5; }); // 冬天水面结冰，看不到浮萍
   return (
     <instancedMesh ref={ref} args={[geo, undefined, count]}>
       <meshLambertMaterial />
@@ -99,14 +108,14 @@ export function Duckweed({ count = 9000 }) {
   );
 }
 
-// ---------- 阳光里漂浮的花粉 / 飞絮（始终围绕角色，逆光时发亮） ----------
-export function Pollen({ count = 900, box = 36 }) {
-  const ref = useRef();
+// ---------- 随季节变化的飘浮粒子（始终围绕角色）----------
+// 春：飘落的花瓣　夏：阳光里的花粉，黄昏变萤火虫　秋：旋转落下的树叶　冬：雪花
+export function Pollen({ count = 1200, box = 36 }) {
   const { geometry, material } = useMemo(() => {
     const rand = mulberry(99);
     const pos = new Float32Array(count * 3), seed = new Float32Array(count);
     for (let i = 0; i < count; i++) {
-      pos[i * 3] = rand() * box; pos[i * 3 + 1] = rand() * 7; pos[i * 3 + 2] = rand() * box;
+      pos[i * 3] = rand() * box; pos[i * 3 + 1] = rand() * 8; pos[i * 3 + 2] = rand() * box;
       seed[i] = rand();
     }
     const geometry = new THREE.BufferGeometry();
@@ -115,56 +124,74 @@ export function Pollen({ count = 900, box = 36 }) {
     const material = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
       uniforms: {
         uTime: { value: 0 },
         uCenter: { value: new THREE.Vector3() },
         uBox: { value: box },
         uSunDir: { value: sunDir },
         uPixel: { value: 1 },
-        uColor: { value: PALETTE.particle },
         uDusk: { value: 0 },
+        uFirefly: { value: new THREE.Color('#d9ff6a').multiplyScalar(2.4) },
+        uColorA: SU.particleA, uColorB: SU.particleB,
+        uSize: SU.particleSize, uFallOffset: SU.particleFallOffset, uShape: SU.particleShape, uDensity: SU.particleDensity,
       },
       vertexShader: /* glsl */`
         attribute float aSeed;
-        uniform float uTime, uBox, uPixel, uDusk;
+        uniform float uTime, uBox, uPixel, uDusk, uSize, uFallOffset, uShape, uDensity;
         uniform vec3 uCenter, uSunDir;
         varying float vAlpha;
         varying float vBack;
         varying float vBlink;
+        varying float vSeed;
+        varying float vSpin;
         void main(){
+          vSeed = aSeed;
+          if (aSeed > uDensity) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; return; }
           vec3 p = position;
-          p.x += uTime * (0.35 + aSeed * 0.3);           // 随风漂移
+          p.x += uTime * (0.35 + aSeed * 0.3);            // 随风漂移
           p.z += uTime * (0.25 + aSeed * 0.2);
           p.y += sin(uTime * 0.6 + aSeed * 30.0) * 0.6;
-          p.x += sin(uTime * 0.9 + aSeed * 50.0) * 0.4;
-          // 以角色为中心循环包裹
+          p.x += sin(uTime * (0.9 + uShape * 0.6) + aSeed * 50.0) * (0.4 + uShape * 0.5); // 花瓣、树叶左右飘摇
+          p.y -= uFallOffset * (0.6 + aSeed * 0.8);       // 下落（累计量，切换季节时不会跳）
           vec3 origin = uCenter - vec3(uBox * 0.5, 0.0, uBox * 0.5);
           p.xz = mod(p.xz - origin.xz, uBox) + origin.xz;
-          // 黄昏时变成萤火虫：飞得更低，贴着稻穗
-          p.y = uCenter.y + mod(p.y, 7.0) * mix(1.0, 0.35, uDusk) - mix(0.5, 0.2, uDusk);
+          // 黄昏的萤火虫飞得更低，贴着稻穗
+          p.y = uCenter.y + mod(p.y, 8.0) * mix(1.0, 0.35, uDusk) - mix(0.5, 0.2, uDusk);
           vec4 mv = viewMatrix * vec4(p, 1.0);
           gl_Position = projectionMatrix * mv;
           float dist = -mv.z;
-          gl_PointSize = (1.5 + aSeed * 2.5) * mix(1.0, 1.3, uDusk) * uPixel * (18.0 / max(dist, 1.0));
+          gl_PointSize = (1.5 + aSeed * 2.5) * uSize * mix(1.0, 1.3, uDusk) * uPixel * (18.0 / max(dist, 1.0));
           vec3 vd = normalize(p - cameraPosition);
           vBack = pow(max(dot(vd, uSunDir), 0.0), 3.0);
-          // 萤火虫一明一灭
           vBlink = pow(sin(uTime * (1.2 + aSeed) + aSeed * 40.0) * 0.5 + 0.5, 5.0);
+          vSpin = uTime * (1.5 + aSeed * 2.0) + aSeed * 20.0;
           vAlpha = smoothstep(uBox * 0.5, uBox * 0.3, length(p.xz - uCenter.xz)) * smoothstep(0.5, 2.5, dist)
-                 * (0.55 + 0.45 * sin(uTime * 2.0 + aSeed * 40.0));
+                 * mix(0.55 + 0.45 * sin(uTime * 2.0 + aSeed * 40.0), 1.0, step(0.5, uShape));
         }`,
       fragmentShader: /* glsl */`
-        uniform vec3 uColor;
-        uniform float uDusk;
+        uniform vec3 uColorA, uColorB, uFirefly;
+        uniform float uDusk, uShape;
         varying float vAlpha;
         varying float vBack;
         varying float vBlink;
+        varying float vSeed;
+        varying float vSpin;
         void main(){
-          float d = length(gl_PointCoord - 0.5);
-          float a = smoothstep(0.5, 0.0, d);
-          vec3 col = uColor * mix(0.5 + vBack * 2.2, 0.15 + vBlink * 1.6, uDusk);
-          gl_FragColor = vec4(col * a * vAlpha, 1.0);
+          vec2 q = gl_PointCoord - 0.5;
+          float a;
+          if (uShape > 0.5) {
+            // 花瓣 / 树叶：旋转的椭圆，翻转时变窄
+            float c = cos(vSpin), s = sin(vSpin);
+            q = mat2(c, -s, s, c) * q;
+            q.y /= 0.35 + 0.3 * abs(sin(vSpin * 0.7));
+            a = smoothstep(0.5, 0.38, length(q));
+          } else {
+            a = smoothstep(0.5, 0.0, length(q));
+          }
+          vec3 base = mix(uColorA, uColorB, vSeed);
+          vec3 col = base * (0.8 + vBack * mix(1.4, 0.5, uShape));
+          col = mix(col, uFirefly * (0.15 + vBlink * 1.6), uDusk);   // 夏天黄昏：萤火虫
+          gl_FragColor = vec4(col, a * vAlpha);
         }`,
     });
     return { geometry, material };
@@ -174,10 +201,10 @@ export function Pollen({ count = 900, box = 36 }) {
     material.uniforms.uTime.value = clock.elapsedTime;
     material.uniforms.uCenter.value.copy(store.player.pos);
     material.uniforms.uPixel.value = gl.getPixelRatio();
-    material.uniforms.uDusk.value = TOD.value;
+    material.uniforms.uDusk.value = TOD.value * SEASON.firefly;
   });
 
-  return <points ref={ref} geometry={geometry} material={material} frustumCulled={false} />;
+  return <points geometry={geometry} material={material} frustumCulled={false} />;
 }
 
 // ---------- 蝴蝶：贴着田埂和花丛翩翩飞 ----------
@@ -216,6 +243,8 @@ export function Butterflies({ count = 16 }) {
     const t = clock.elapsedTime;
     group.current.children.forEach((b, i) => {
       const u = flies[i];
+      b.visible = i / flies.length < SEASON.butterflies;   // 春夏多，秋天少，冬天没有
+      if (!b.visible) return;
       prev.copy(b.position);
       const tt = t * u.sp + u.ph;
       const a = Math.sin(tt) * u.span;

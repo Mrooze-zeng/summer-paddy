@@ -6,10 +6,14 @@ import { FIELD } from '../lib/world.js';
 import { mulberry } from '../lib/palette.js';
 import { LAYOUT } from '../lib/layout.js';
 import { toon, swaying, TOON_GRADIENT } from '../lib/materials.js';
+import { SU, SEASON } from '../lib/seasons.js';
+import { withSnow } from '../lib/seasonShader.js';
 
 // ---------- 树 ----------
+// 三种树冠颜色各一个材质，颜色和大小每帧从季节参数同步（春天其中一种变成粉色花树）
 const LEAVES = ['#5f9a34', '#78ad42', '#4f8a2e'];
-const CANOPY = Object.fromEntries(LEAVES.map((c) => [c, swaying(toon(c), 0.14)]));
+const CANOPY = Object.fromEntries(LEAVES.map((c) => [c, swaying(new THREE.MeshToonMaterial({ color: c, gradientMap: TOON_GRADIENT }), 0.14, SU.leaf)]));
+const BARK = toon('#6b4a2f');
 
 function Tree({ x, y, z, scale, rot, seed }) {
   const blobs = useMemo(() => {
@@ -18,17 +22,34 @@ function Tree({ x, y, z, scale, rot, seed }) {
     return Array.from({ length: n }, (_, i) => ({
       r: 1.1 + rand() * 0.9,
       pos: [(rand() - 0.5) * 2.2, 2.9 + rand() * 1.6, (rand() - 0.5) * 2.2],
-      color: LEAVES[i % 3],
+      color: LEAVES[(i + seed) % 3],
     }));
+  }, [seed]);
+  // 枝干：平时藏在树冠里，冬天叶子落光后露出来
+  const branches = useMemo(() => {
+    const rand = mulberry(seed * 131);
+    return Array.from({ length: 6 }, (_, i) => {
+      const a = (i / 6) * Math.PI * 2 + rand() * 0.5;
+      const tilt = 0.5 + rand() * 0.5;
+      const len = 1.4 + rand() * 1.1;
+      return { a, tilt, len, y: 2.1 + rand() * 0.8 };
+    });
   }, [seed]);
   return (
     <group position={[x, y, z]} rotation-y={rot} scale={scale}>
       <mesh position-y={1.3} castShadow>
         <cylinderGeometry args={[0.18, 0.3, 2.6, 7]} />
-        <meshToonMaterial color="#6b4a2f" gradientMap={TOON_GRADIENT} />
+        <primitive object={BARK} attach="material" />
       </mesh>
+      {branches.map((b, i) => (
+        <group key={'b' + i} position-y={b.y} rotation={[0, b.a, b.tilt]}>
+          <mesh position-y={b.len / 2} material={BARK} castShadow>
+            <cylinderGeometry args={[0.035, 0.08, b.len, 5]} />
+          </mesh>
+        </group>
+      ))}
       {blobs.map((b, i) => (
-        <mesh key={i} position={b.pos} castShadow receiveShadow>
+        <mesh key={i} position={b.pos} castShadow receiveShadow userData={{ canopy: true }}>
           <icosahedronGeometry args={[b.r, 1]} />
           <primitive object={CANOPY[b.color]} attach="material" />
         </mesh>
@@ -51,12 +72,13 @@ function Scarecrow({ x, y, z, rot }) {
   );
 }
 
-// ---------- 田边小屋 ----------
+// ---------- 田边小屋（冬天屋顶积雪）----------
+const ROOF = withSnow(new THREE.MeshToonMaterial({ color: '#8a4b37', gradientMap: TOON_GRADIENT }), 1);
 function Hut({ x, y, z, rot }) {
   return (
     <group position={[x, y, z]} rotation-y={rot}>
       <mesh position-y={1.2} castShadow receiveShadow><boxGeometry args={[4, 2.4, 3.2]} /><meshToonMaterial color="#e9dcc0" gradientMap={TOON_GRADIENT} /></mesh>
-      <mesh position-y={3.3} rotation-y={Math.PI / 4} scale={[1, 1, 0.82]} castShadow><coneGeometry args={[3.4, 1.8, 4]} /><meshToonMaterial color="#8a4b37" gradientMap={TOON_GRADIENT} /></mesh>
+      <mesh position-y={3.3} rotation-y={Math.PI / 4} scale={[1, 1, 0.82]} castShadow material={ROOF}><coneGeometry args={[3.4, 1.8, 4]} /></mesh>
       <mesh position={[0, 0.75, 1.62]}><boxGeometry args={[0.9, 1.5, 0.05]} /><meshToonMaterial color="#5d3d28" gradientMap={TOON_GRADIENT} /></mesh>
     </group>
   );
@@ -98,8 +120,20 @@ function PowerLine({ poles }) {
 
 export function Props() {
   const { trees, bigTree, scarecrows, hut, poles } = LAYOUT;
+  const group = useRef();
+  const canopies = useRef(null);
+  useFrame(() => {
+    // 树冠颜色随季节变化；落光叶子时不再投影、也不渲染
+    LEAVES.forEach((c, i) => CANOPY[c].color.copy(SU.canopy[i]));
+    if (!canopies.current) {
+      canopies.current = [];
+      group.current.traverse((o) => o.userData.canopy && canopies.current.push(o));
+    }
+    const leafy = SU.leaf.value > 0.02;
+    for (const m of canopies.current) { m.visible = leafy; m.castShadow = SU.leaf.value > 0.3; }
+  });
   return (
-    <group>
+    <group ref={group}>
       {trees.map((t, i) => <Tree key={i} {...t} />)}
       <Tree {...bigTree} />
       {scarecrows.map((s, i) => <Scarecrow key={i} {...s} />)}
@@ -141,6 +175,8 @@ export function Dragonflies({ count = 26 }) {
     const t = clock.elapsedTime;
     group.current.children.forEach((d, i) => {
       const u = flies[i];
+      d.visible = i / flies.length < SEASON.dragonflies;   // 秋天红蜻蜓最多，冬天没有
+      if (!d.visible) return;
       prev.copy(d.position);
       const tt = t * u.sp + u.ph;
       const jerk = tt + Math.sin(tt * 2.3) * 0.35;

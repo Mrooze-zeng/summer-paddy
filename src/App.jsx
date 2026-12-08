@@ -6,11 +6,13 @@ import { Ambience } from './lib/Ambience.js';
 import { heightAt } from './lib/world.js';
 import { store } from './store.js';
 import { TOD } from './lib/palette.js';
+import { SEASON, SEASON_LIST, setSeason as applySeason } from './lib/seasons.js';
 
-// 稻子配色方案：夏天的青稻 / 秋天的金稻
-const SEASONS = {
-  summer: { label: '夏', base: '#2f5a1e', mid: '#6fa232', tip: '#d6dc6a' },
-  autumn: { label: '秋', base: '#5a5a1e', mid: '#b8a23a', tip: '#f0cf5e' },
+const SUBTITLES = {
+  spring: '新秧初插，花瓣随风',
+  summer: '风吹过稻浪的午后',
+  autumn: '稻穗金黄，落叶纷飞',
+  winter: '田野覆雪，冰封小河',
 };
 
 // 场景渲染出前几帧后通知界面（首次编译着色器、生成植被需要几秒）
@@ -26,13 +28,14 @@ export default function App() {
   const [ready, setReady] = useState(false);
   const [started, setStarted] = useState(false);
   const [soundOn, setSoundOn] = useState(false);
-  const [season, setSeason] = useState('summer');
+  const [season, setSeasonState] = useState(SEASON.current);
+  const changeSeason = (key) => { applySeason(key); setSeasonState(key); ambience.setSeason(key); };
   const [dusk, setDusk] = useState(TOD.target === 1);
   const toggleDusk = () => { TOD.target = dusk ? 0 : 1; setDusk(!dusk); };
   const [riceCount, setRiceCount] = useState(0);
   // 画质：高 = 后期处理 + 高分辨率阴影 + 更多植被；低 = 适合手机 / 集显
   const [quality, setQuality] = useState(() => (matchMedia('(pointer: coarse)').matches ? 'low' : 'high'));
-  const ambience = useMemo(() => new Ambience(), []);
+  const ambience = useMemo(() => { const a = new Ambience(); a.season = SEASON.current; return a; }, []);
 
   const start = () => {
     store.started = true;
@@ -49,7 +52,7 @@ export default function App() {
         gl={{ antialias: true, powerPreference: 'high-performance', toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.12 }}
         camera={{ fov: 55, near: 0.1, far: 2000, position: [store.player.pos.x + 5, store.player.pos.y + 3, store.player.pos.z + 5] }}
       >
-        <Scene riceColors={SEASONS[season]} onRiceCount={setRiceCount} quality={quality} />
+        <Scene season={season} onRiceCount={setRiceCount} quality={quality} />
         <ReadySignal onReady={() => setReady(true)} />
       </Canvas>
 
@@ -57,7 +60,7 @@ export default function App() {
 
       <div id="intro" className={(started ? 'hide' : '') + (ready ? '' : ' loading')}>
         <h1>夏日稻田</h1>
-        <p>风吹过稻浪的午后</p>
+        <p>{SUBTITLES[season]}</p>
         <button id="start" onClick={start} disabled={!ready}>{ready ? '走进田野' : '正在铺开稻田…'}</button>
       </div>
 
@@ -69,8 +72,8 @@ export default function App() {
       </div>
 
       <div id="toolbar" className={started ? 'show' : ''}>
-        {Object.entries(SEASONS).map(([key, s]) => (
-          <button key={key} className={season === key ? 'active' : ''} onClick={() => setSeason(key)}>{s.label}</button>
+        {SEASON_LIST.map((s) => (
+          <button key={s.key} className={season === s.key ? 'active' : ''} onClick={() => changeSeason(s.key)}>{s.label}</button>
         ))}
         <button className={dusk ? 'active' : ''} onClick={toggleDusk}>{dusk ? '🌇 黄昏' : '☀️ 午后'}</button>
         <button onClick={() => setQuality(quality === 'high' ? 'low' : 'high')}>画质 {quality === 'high' ? '高' : '低'}</button>

@@ -7,11 +7,8 @@ import { corridorClearance } from '../lib/corridor.js';
 import { createFoliageMaterial, buildBladeCluster, setInstances } from '../lib/foliage.js';
 import { store } from '../store.js';
 
-function useFoliage(geometry, { base, mid, tip, stiff }) {
-  const material = useMemo(() => createFoliageMaterial({ stiff }), [stiff]);
-  material.uniforms.uBase.value.set(base);
-  material.uniforms.uMid.value.set(mid);
-  material.uniforms.uTip.value.set(tip);
+function useFoliage(geometry, { kind, stiff }) {
+  const material = useMemo(() => createFoliageMaterial({ stiff, kind }), [stiff, kind]);
   useFrame(({ clock }) => {
     material.uniforms.uTime.value = clock.elapsedTime;
     material.uniforms.uPlayer.value.copy(store.player.pos);
@@ -35,9 +32,9 @@ function buildRice(step) {
   return setInstances(geo, offsets, params);
 }
 
-export function Rice({ step = 0.5, base = '#2f5a1e', mid = '#6fa232', tip = '#d6dc6a', onCount }) {
+export function Rice({ step = 0.5, onCount }) {
   const geometry = useMemo(() => buildRice(step), [step]);
-  const material = useFoliage(geometry, { base, mid, tip, stiff: 1 });
+  const material = useFoliage(geometry, { kind: 'rice', stiff: 1 });
   useEffect(() => { onCount?.(geometry.instanceCount); }, [geometry]);
   return <mesh geometry={geometry} material={material} frustumCulled={false} />;
 }
@@ -70,6 +67,6 @@ function buildMeadow(count) {
 
 export function Meadow({ count = 60000 }) {
   const geometry = useMemo(() => buildMeadow(count), [count]);
-  const material = useFoliage(geometry, { base: '#4d7a26', mid: '#86ad40', tip: '#d9d57a', stiff: 0.7 });
+  const material = useFoliage(geometry, { kind: 'meadow', stiff: 0.7 });
   return <mesh geometry={geometry} material={material} frustumCulled={false} />;
 }

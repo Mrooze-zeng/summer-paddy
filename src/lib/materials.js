@@ -22,13 +22,16 @@ export function toon(color, opts = {}) {
 export const windUniforms = { uTime: { value: 0 } };
 
 // 让树冠随风轻摆：在顶点着色器里按世界高度加一点偏移
-export function swaying(material, strength = 0.12) {
+// leaf：可选的 uniform 对象，控制树冠大小（季节落叶时缩到 0）
+export function swaying(material, strength = 0.12, leaf = { value: 1 }) {
   const m = material.clone();
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = windUniforms.uTime;
+    shader.uniforms.uLeaf = leaf;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime;')
+      .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform float uLeaf;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
+        transformed *= uLeaf;
         vec4 wp = modelMatrix * vec4(transformed, 1.0);
         float sway = sin(uTime * 1.3 + wp.x * 0.15 + wp.z * 0.1) + 0.5 * sin(uTime * 2.7 + wp.y);
         transformed.x += sway * ${strength.toFixed(3)} * max(wp.y - 1.5, 0.0) * 0.12;
@@ -87,13 +90,15 @@ export const OUTLINE = new THREE.ShaderMaterial({
 });
 
 // 实例化网格用的摆动材质（白杨树冠）：按实例的世界位置决定相位，叶子沙沙地抖
-export function swayingInstanced(material, strength = 0.1) {
+export function swayingInstanced(material, strength = 0.1, leaf = { value: 1 }) {
   const m = material.clone();
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = windUniforms.uTime;
+    shader.uniforms.uLeaf = leaf;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime;')
+      .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform float uLeaf;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
+        transformed *= uLeaf;
         #ifdef USE_INSTANCING
           vec3 ip = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
         #else

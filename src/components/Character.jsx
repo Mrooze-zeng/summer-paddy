@@ -23,6 +23,14 @@ const C = {
   net: '#ffffff',
 };
 
+// 四季衣着：sleeve = 0 无袖 / 1 短袖 / 2 长袖；longPants = 长裤；hat = 斗笠 / 毛线帽；towel = 毛巾或围巾配色
+const OUTFITS = {
+  spring: { shirt: '#9fcbe6', sleeve: 1, shorts: '#3f6fb5', hem: '#355f9c', longPants: false, hat: 'straw', towel: C.towel, stripe: C.towelStripe, bulk: 1 },
+  summer: { shirt: C.shirt, sleeve: 0, shorts: C.shorts, hem: C.shortsHem, longPants: false, hat: 'straw', towel: C.towel, stripe: C.towelStripe, bulk: 1 },
+  autumn: { shirt: '#e6d0a0', sleeve: 2, shorts: '#6b5a45', hem: '#5a4a38', longPants: true, hat: 'straw', towel: C.towel, stripe: '#c8483b', bulk: 1.03 },
+  winter: { shirt: '#c8483b', sleeve: 2, shorts: '#3f4f6b', hem: '#34425a', longPants: true, hat: 'beanie', towel: '#f0b03a', stripe: '#fff4dc', bulk: 1.12 },
+};
+
 // 一个零件：toon 材质 + 可选描边
 function Part({ geo, color, outline = false, rim, side, ...props }) {
   const mat = charToon(color, { rim, side });
@@ -81,29 +89,29 @@ function useGeometries() {
 }
 
 // 手臂 / 腿：两节，带肘 / 膝关节
-const Arm = forwardRef(function Arm({ g, side }, ref) {
+const Arm = forwardRef(function Arm({ g, side, o }, ref) {
   const upper = useRef(), elbow = useRef();
   useImperativeHandle(ref, () => ({ upper: upper.current, elbow: elbow.current }));
   return (
     <group ref={upper} position={[side * 0.25, 0.97, 0]}>
-      <Part geo={g.upperArm} color={C.skin} outline position={[0, -0.11, 0]} />
+      <Part geo={g.upperArm} color={o.sleeve >= 1 ? o.shirt : C.skin} outline position={[0, -0.11, 0]} scale={o.sleeve >= 1 ? [o.bulk * 1.12, 1, o.bulk * 1.12] : 1} />
       <group ref={elbow} position={[0, -0.22, 0]}>
-        <Part geo={g.foreArm} color={C.skin} outline position={[0, -0.1, 0]} />
+        <Part geo={g.foreArm} color={o.sleeve >= 2 ? o.shirt : C.skin} outline position={[0, -0.1, 0]} scale={o.sleeve >= 2 ? [o.bulk * 1.1, 1, o.bulk * 1.1] : 1} />
         <Part geo={g.sphere} color={C.skin} outline position={[0, -0.22, 0.01]} scale={[0.058, 0.064, 0.05]} />
       </group>
     </group>
   );
 });
 
-const Leg = forwardRef(function Leg({ g, side }, ref) {
+const Leg = forwardRef(function Leg({ g, side, o }, ref) {
   const hip = useRef(), knee = useRef();
   useImperativeHandle(ref, () => ({ hip: hip.current, knee: knee.current }));
   return (
     <group ref={hip} position={[side * 0.1, 0.47, 0]}>
-      <Part geo={g.shortsLeg} color={C.shorts} outline position={[0, -0.03, 0]} />
-      <Part geo={g.thigh} color={C.skin} outline position={[0, -0.1, 0]} />
+      <Part geo={g.shortsLeg} color={o.shorts} outline position={[0, -0.03, 0]} />
+      <Part geo={g.thigh} color={o.longPants ? o.shorts : C.skin} outline position={[0, -0.1, 0]} scale={o.longPants ? [1.12, 1, 1.12] : 1} />
       <group ref={knee} position={[0, -0.19, 0]}>
-        <Part geo={g.shin} color={C.skin} outline position={[0, -0.11, 0]} />
+        <Part geo={g.shin} color={o.longPants ? o.shorts : C.skin} outline position={[0, -0.11, 0]} scale={o.longPants ? [1.15, 1, 1.15] : 1} />
         {/* 夹脚拖鞋 */}
         <group position={[0, -0.255, 0.03]}>
           <Part geo={g.foot} color={C.skin} rotation-x={Math.PI / 2} position={[0, 0.03, 0.01]} />
@@ -116,7 +124,8 @@ const Leg = forwardRef(function Leg({ g, side }, ref) {
 });
 
 // 通过 ref 暴露 animate(dt, state)，由 <Player> 每帧调用
-export const Character = forwardRef(function Character(props, ref) {
+export const Character = forwardRef(function Character({ season = 'summer', ...props }, ref) {
+  const o = OUTFITS[season] || OUTFITS.summer;
   const g = useGeometries();
   const r = {
     body: useRef(), torso: useRef(), head: useRef(), hat: useRef(),
@@ -220,22 +229,22 @@ export const Character = forwardRef(function Character(props, ref) {
       <group ref={r.body}>
         {/* ---------- 躯干 ---------- */}
         <group ref={r.torso}>
-          <Part geo={g.torso} color={C.shirt} outline position={[0, 0.76, 0]} scale={[1, 1, 0.85]} />
+          <Part geo={g.torso} color={o.shirt} outline position={[0, 0.76, 0]} scale={[o.bulk, 1, 0.85 * o.bulk]} />
           {/* 背心肩带下露出的肩膀 */}
-          <Part geo={g.sphere} color={C.skin} position={[-0.17, 0.95, 0]} scale={0.075} />
-          <Part geo={g.sphere} color={C.skin} position={[0.17, 0.95, 0]} scale={0.075} />
-          <Part geo={g.shortsBody} color={C.shorts} outline position={[0, 0.53, 0]} />
-          <Part geo={g.ring} color={C.shortsHem} position={[0, 0.6, 0]} rotation-x={Math.PI / 2} scale={[0.205, 0.205, 1.6]} />
+          <Part geo={g.sphere} color={o.sleeve ? o.shirt : C.skin} position={[-0.17, 0.95, 0]} scale={0.075 * o.bulk} />
+          <Part geo={g.sphere} color={o.sleeve ? o.shirt : C.skin} position={[0.17, 0.95, 0]} scale={0.075 * o.bulk} />
+          <Part geo={g.shortsBody} color={o.shorts} outline position={[0, 0.53, 0]} scale={[o.bulk, 1, o.bulk]} />
+          <Part geo={g.ring} color={o.hem} position={[0, 0.6, 0]} rotation-x={Math.PI / 2} scale={[0.205 * o.bulk, 0.205 * o.bulk, 1.6]} />
           {/* 脖子 */}
           <Part geo={g.sphere} color={C.skinShade} position={[0, 1.02, 0]} scale={[0.07, 0.06, 0.07]} />
 
           {/* 毛巾：绕过后颈，两端垂在胸前 */}
           <group position={[0, 1.0, 0]}>
-            <Part geo={g.towelLoop} color={C.towel} rotation={[Math.PI / 2, 0, Math.PI * 0.325]} scale={[1, 1.05, 1]} />
+            <Part geo={g.towelLoop} color={o.towel} rotation={[Math.PI / 2, 0, Math.PI * 0.325]} scale={o.hat === 'beanie' ? [1.1, 1.15, 1.6] : [1, 1.05, 1]} />
             {[-1, 1].map((sd) => (
               <group key={sd} ref={sd < 0 ? r.towelL : r.towelR} position={[sd * 0.1, 0, 0.12]}>
-                <Part geo={g.towelEnd} color={C.towel} position={[0, -0.1, 0]} />
-                <Part geo={g.towelStripe} color={C.towelStripe} position={[0, -0.16, 0]} />
+                <Part geo={g.towelEnd} color={o.towel} position={[0, -0.1, 0]} scale={o.hat === 'beanie' ? [1.2, 1.25, 1.6] : 1} />
+                <Part geo={g.towelStripe} color={o.stripe} position={[0, -0.16, 0]} scale={o.hat === 'beanie' ? [1.2, 1, 1.6] : 1} />
               </group>
             ))}
           </group>
@@ -277,24 +286,35 @@ export const Character = forwardRef(function Character(props, ref) {
           <mesh geometry={g.sphereLow} position={[-0.145, -0.05, 0.172]} scale={[0.038, 0.022, 0.015]}><meshBasicMaterial color={C.cheek} transparent opacity={0.75} /></mesh>
           <mesh geometry={g.sphereLow} position={[0.145, -0.05, 0.172]} scale={[0.038, 0.022, 0.015]}><meshBasicMaterial color={C.cheek} transparent opacity={0.75} /></mesh>
 
-          {/* ---------- 斗笠：编织纹 + 红布带 + 下巴系带 ---------- */}
-          <group ref={r.hat} position={[0, 0.17, 0]}>
-            <Part geo={g.hatCone} color={C.straw} outline position={[0, 0.115, 0]} side={THREE.FrontSide} />
-            <Part geo={g.hatUnder} color={C.strawDark} position={[0, 0.11, 0]} side={THREE.BackSide} rim={0} />
-            {[0.18, 0.31, 0.44].map((rr, i) => (
-              <Part key={i} geo={g.ring} color={C.strawDark} position={[0, 0.115 - 0.135 + (1 - rr / 0.56) * 0.27, 0]} rotation-x={Math.PI / 2} scale={[rr, rr, 1]} />
-            ))}
-            <Part geo={g.band} color={C.band} position={[0, 0.125, 0]} rotation-x={Math.PI / 2} scale={[1.23, 1.23, 1]} />
-            <Part geo={g.sphereLow} color={C.strawDark} position={[0, 0.255, 0]} scale={0.03} />
-            <Part geo={g.chinStrap} color="#6b4a2a" position={[0, -0.17, 0]} />
-          </group>
+          {o.hat === 'beanie' ? (
+            /* ---------- 冬天：毛线帽（罗纹帽边 + 红色绒球） ---------- */
+            <group ref={r.hat} position={[0, 0.0, 0]}>
+              <Part geo={g.hair} color="#ece6d8" outline position={[0, 0.03, -0.005]} scale={[0.262, 0.27, 0.262]} rotation-x={-0.2} />
+              <Part geo={g.band} color="#d8cfbd" position={[0, 0.075, 0.005]} rotation-x={Math.PI / 2 - 0.2} scale={[1.22, 1.22, 2.4]} />
+              <Part geo={g.sphere} color="#c8483b" outline position={[0, 0.3, -0.04]} scale={0.065} />
+            </group>
+          ) : (
+            <>
+            {/* ---------- 斗笠：编织纹 + 红布带 + 下巴系带 ---------- */}
+            <group ref={r.hat} position={[0, 0.17, 0]}>
+              <Part geo={g.hatCone} color={C.straw} outline position={[0, 0.115, 0]} side={THREE.FrontSide} />
+              <Part geo={g.hatUnder} color={C.strawDark} position={[0, 0.11, 0]} side={THREE.BackSide} rim={0} />
+              {[0.18, 0.31, 0.44].map((rr, i) => (
+                <Part key={i} geo={g.ring} color={C.strawDark} position={[0, 0.115 - 0.135 + (1 - rr / 0.56) * 0.27, 0]} rotation-x={Math.PI / 2} scale={[rr, rr, 1]} />
+              ))}
+              <Part geo={g.band} color={C.band} position={[0, 0.125, 0]} rotation-x={Math.PI / 2} scale={[1.23, 1.23, 1]} />
+              <Part geo={g.sphereLow} color={C.strawDark} position={[0, 0.255, 0]} scale={0.03} />
+              <Part geo={g.chinStrap} color="#6b4a2a" position={[0, -0.17, 0]} />
+            </group>
+            </>
+          )}
         </group>
 
         {/* ---------- 四肢 ---------- */}
-        <Arm ref={r.armL} g={g} side={-1} />
-        <Arm ref={r.armR} g={g} side={1} />
-        <Leg ref={r.legL} g={g} side={-1} />
-        <Leg ref={r.legR} g={g} side={1} />
+        <Arm ref={r.armL} g={g} side={-1} o={o} />
+        <Arm ref={r.armR} g={g} side={1} o={o} />
+        <Leg ref={r.legL} g={g} side={-1} o={o} />
+        <Leg ref={r.legR} g={g} side={1} o={o} />
       </group>
     </group>
   );

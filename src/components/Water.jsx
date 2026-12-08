@@ -5,6 +5,7 @@ import { FIELD } from '../lib/world.js';
 import { PALETTE, TOD, sunDir } from '../lib/palette.js';
 import { store } from '../store.js';
 import { CLOUD_SHADOW_GLSL } from '../lib/cloudShadow.js';
+import { SU } from '../lib/seasons.js';
 
 const vertexShader = /* glsl */`
   varying vec3 vWorld;
@@ -20,6 +21,7 @@ const vertexShader = /* glsl */`
 const fragmentShader = /* glsl */`
   uniform float uTime;
   uniform vec3 uSunDir, uZenith, uMid, uHorizon, uSun, uMud;
+  uniform float uIce;
   varying vec3 vWorld;
   #include <fog_pars_fragment>
   ${CLOUD_SHADOW_GLSL}
@@ -45,7 +47,16 @@ const fragmentShader = /* glsl */`
     float shade = cloudShadow(vWorld.xz, uTime);
     col *= mix(1.0, shade, 0.6);
     col += uSun * pow(max(dot(R, uSunDir), 0.0), 220.0) * 3.0 * smoothstep(0.8, 1.0, shade);   // 太阳碎光（云影里消失）
-    gl_FragColor = vec4(col, 0.9);
+
+    // 冬天结冰：白蓝色冰面、细裂纹、斑驳的积雪，几乎不反光
+    vec2 ip = vWorld.xz;
+    float crack = smoothstep(0.035, 0.0, abs(n(ip * 0.9) - 0.5)) + smoothstep(0.03, 0.0, abs(n(ip * 2.3 + 5.0) - 0.5)) * 0.6;
+    vec3 ice = mix(vec3(0.70, 0.80, 0.88), vec3(0.88, 0.93, 0.97), n(ip * 0.25));
+    ice -= crack * 0.12;
+    ice = mix(ice, vec3(0.94, 0.95, 0.98), smoothstep(0.5, 0.72, n(ip * 0.18 + 3.0)));
+    ice *= 0.75 + 0.25 * shade;
+    col = mix(col, ice, uIce);
+    gl_FragColor = vec4(col, mix(0.9, 1.0, uIce));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     #include <fog_fragment>
@@ -70,6 +81,7 @@ export function Water() {
       uSun: { value: PALETTE.sun },
       uMud: { value: PALETTE.waterMud },
       uCsStrength: TOD.cloudShadow,
+      uIce: SU.ice,
     });
     return m;
   }, []);
