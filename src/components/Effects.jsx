@@ -1,5 +1,5 @@
 import { forwardRef, useMemo, useRef, useState } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { TOD } from '../lib/palette.js';
 import * as THREE from 'three';
 import { Effect, EffectAttribute, BlendFunction, ToneMappingMode } from 'postprocessing';
@@ -38,19 +38,22 @@ const WarmGrade = forwardRef(function WarmGrade({ strength = 1 }, ref) {
 
 // ---------- 插画风格 ----------
 // 1. 笔触：简化的 Kuwahara 滤镜（四个象限里取颜色最均匀的一块的平均色），
-//    让画面变成一块块柔和的色块，边缘保持清楚，像水彩 / 水粉；远处半径更大，顺带有一点景深的柔化
+//    让画面变成一块块柔和的色块，边缘保持清楚，像水彩 / 水粉；半径很小（约 1 像素），远处稍大。
+//    之后再做一次轻微锐化（和四周平均色的差值放大），色块平整但轮廓清楚，不会糊。
+//    半径按屏幕像素算：自动分辨率降低时，笔触不会跟着变粗变糊
 // 2. 调色：降低饱和度、暗部抬亮并偏冷紫、高光偏奶油暖色、对比度放平
 // 3. 纸纹：很淡的纸张纹理
 const painterlyShader = /* glsl */`
   uniform float uK;
   uniform float uLite;
+  uniform float uDpr;
   float pHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float pNoise(vec2 p){
     vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     return mix(mix(pHash(i), pHash(i + vec2(1, 0)), f.x), mix(pHash(i + vec2(0, 1)), pHash(i + vec2(1, 1)), f.x), f.y);
   }
   // 一个象限：2x2 采样的平均色和方差
-  void quadrant(vec2 uv, vec2 dir, vec2 r, inout vec3 best, inout float bestVar){
+  void quadrant(vec2 uv, vec2 dir, vec2 r, inout vec3 best, inout float bestVar, inout vec3 sum){
     vec3 a = texture2D(inputBuffer, uv + dir * r * vec2(0.5, 0.5)).rgb;
     vec3 b = texture2D(inputBuffer, uv + dir * r * vec2(1.5, 0.5)).rgb;
     vec3 c = texture2D(inputBuffer, uv + dir * r * vec2(0.5, 1.5)).rgb;
@@ -58,6 +61,7 @@ const painterlyShader = /* glsl */`
     vec3 m = (a + b + c + d) * 0.25;
     vec3 v3 = (a * a + b * b + c * c + d * d) * 0.25 - m * m;
     float v = v3.r + v3.g + v3.b;
+    sum += m;
     if (v < bestVar) { bestVar = v; best = m; }
   }
   void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth, out vec4 outputColor){
@@ -65,14 +69,16 @@ const painterlyShader = /* glsl */`
     vec3 c = inputColor.rgb;
     if (uLite < 0.5) {
       float dist = -getViewZ(depth);
-      float rad = mix(1.4, 3.2, smoothstep(25.0, 160.0, dist));
+      float rad = mix(0.75, 1.3, smoothstep(30.0, 180.0, dist)) * clamp(uDpr, 0.5, 2.0);
       vec2 r = texelSize * rad;
-      vec3 best = c; float bestVar = 1e9;
-      quadrant(uv, vec2(-1.0, -1.0), r, best, bestVar);
-      quadrant(uv, vec2( 1.0, -1.0), r, best, bestVar);
-      quadrant(uv, vec2(-1.0,  1.0), r, best, bestVar);
-      quadrant(uv, vec2( 1.0,  1.0), r, best, bestVar);
-      c = mix(c, best, 0.8 * uK);
+      vec3 best = c, sum = vec3(0.0); float bestVar = 1e9;
+      quadrant(uv, vec2(-1.0, -1.0), r, best, bestVar, sum);
+      quadrant(uv, vec2( 1.0, -1.0), r, best, bestVar, sum);
+      quadrant(uv, vec2(-1.0,  1.0), r, best, bestVar, sum);
+      quadrant(uv, vec2( 1.0,  1.0), r, best, bestVar, sum);
+      vec3 painted = mix(c, best, 0.55);
+      painted += (painted - sum * 0.25) * 0.6;                                   // 锐化轮廓
+      c = mix(c, max(painted, vec3(0.0)), uK);
     }
     float l = dot(c, vec3(0.299, 0.587, 0.114));
     vec3 g = mix(vec3(l), c, 0.95);                                              // 略降饱和
@@ -90,12 +96,14 @@ class PainterlyEffect extends Effect {
     super('Painterly', painterlyShader, {
       blendFunction: BlendFunction.NORMAL,
       attributes: EffectAttribute.CONVOLUTION | EffectAttribute.DEPTH,
-      uniforms: new Map([['uK', SY.k], ['uLite', new THREE.Uniform(lite ? 1 : 0)]]),
+      uniforms: new Map([['uK', SY.k], ['uLite', new THREE.Uniform(lite ? 1 : 0)], ['uDpr', new THREE.Uniform(1)]]),
     });
   }
 }
 const Painterly = forwardRef(function Painterly({ lite = false }, ref) {
   const effect = useMemo(() => new PainterlyEffect({ lite }), [lite]);
+  const dpr = useThree((s) => s.viewport.dpr);
+  effect.uniforms.get('uDpr').value = dpr;
   return <primitive ref={ref} object={effect} dispose={null} />;
 });
 
@@ -126,8 +134,8 @@ export function Effects() {
   const painterly = usePainterlyActive();
   const bloom = useRef();
   // 黄昏时辉光更强，火烧云和萤火虫更“亮”
-  // 插画风格：辉光更柔更散
-  useFrame(() => { if (bloom.current) bloom.current.intensity = TOD.bloom * (1 + 0.5 * SY.k.value); });
+  // 插画风格：辉光稍强一点
+  useFrame(() => { if (bloom.current) bloom.current.intensity = TOD.bloom * (1 + 0.2 * SY.k.value); });
   return (
     <EffectComposer multisampling={0}>
       {/* 柔和辉光：太阳、水面碎光、逆光叶尖、花粉 */}
