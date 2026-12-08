@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { FIELD, heightAt, dikeFactor, dikeT, outsideField, fbm, smoothstep } from '../lib/world.js';
+import { FIELD, heightAt, dikeT, outsideField, fbm, smoothstep } from '../lib/world.js';
 import { mulberry } from '../lib/palette.js';
 import { LAYOUT } from '../lib/layout.js';
 import { withSeasonTerrain } from '../lib/seasonShader.js';

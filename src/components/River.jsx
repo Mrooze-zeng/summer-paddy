@@ -1,12 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { getRiverPath, buildRibbon, riverQuery, roadQuery, RIVER, ROAD } from '../lib/corridor.js';
+import { getRiverPath, buildRibbon, roadQuery, RIVER, ROAD } from '../lib/corridor.js';
 import { heightAt, outsideField, fbm } from '../lib/world.js';
 import { PALETTE, TOD, sunDir, mulberry } from '../lib/palette.js';
 import { CLOUD_SHADOW_GLSL } from '../lib/cloudShadow.js';
-import { createFoliageMaterial, setInstances } from '../lib/foliage.js';
-import { store } from '../store.js';
+import { buildTiles } from '../lib/chunks.js';
+import { FoliageField } from './FoliageField.jsx';
 import { SU } from '../lib/seasons.js';
 import { WU } from '../lib/weather.js';
 import { withSnow } from '../lib/seasonShader.js';
@@ -176,7 +176,8 @@ export function Pebbles({ max = 11000 }) {
 }
 
 // ---------- 芦苇：细长的叶 + 顶端蓬松下垂的穗 ----------
-function buildReedCluster() {
+// stems：茎数，plumes：几根茎带穗，strands：每个穗几缕，segs：每段的节数（远处的芦苇用更简化的版本）
+function buildReedCluster({ stems = 4, plumes = 2, strands = 6, segs = 4, width = 0.022 } = {}) {
   const positions = [], ts = [], indices = [];
   const strip = (pts, width) => {
     const base = positions.length / 3;
@@ -192,28 +193,29 @@ function buildReedCluster() {
   };
   const rot = (x, z, a) => [x * Math.cos(a) - z * Math.sin(a), x * Math.sin(a) + z * Math.cos(a)];
   // 茎和叶：aT 只到 0.8，保持绿色；穗：aT 0.85～1，颜色走向米白
-  for (let b = 0; b < 4; b++) {
-    const ang = (b / 4) * Math.PI * 2 + b * 0.7;
+  for (let b = 0; b < stems; b++) {
+    const ang = (b / stems) * Math.PI * 2 + b * 0.7;
     const h = 1.7 + (b % 2) * 0.45;
     const pts = [];
-    for (let s = 0; s <= 4; s++) {
-      const t = s / 4;
+    for (let s = 0; s <= segs; s++) {
+      const t = s / segs;
       const [x, z] = rot(0.12 * t * t, 0, ang);
       pts.push([x, h * t, z, t * 0.8]);
     }
-    strip(pts, 0.022);
-    if (b < 2) {
+    strip(pts, width);
+    if (b < plumes) {
       // 穗：从茎顶垂下来的几缕
-      for (let k = 0; k < 6; k++) {
-        const a2 = ang + (k - 2.5) * 0.35;
+      for (let k = 0; k < strands; k++) {
+        const a2 = ang + (k - (strands - 1) / 2) * 0.35 * (6 / strands);
         const top = pts[pts.length - 1];
         const plume = [];
-        for (let s = 0; s <= 3; s++) {
-          const t = s / 3;
+        const ps = Math.max(1, segs - 1);
+        for (let s = 0; s <= ps; s++) {
+          const t = s / ps;
           const [dx, dz] = rot((0.12 + (k % 3) * 0.04) * t, 0, a2);
           plume.push([top[0] + dx, top[1] + 0.03 + t * 0.12 - t * t * (0.22 + (k % 2) * 0.08), top[2] + dz, 0.86 + t * 0.14]);
         }
-        strip(plume, 0.022);
+        strip(plume, width);
       }
     }
   }
@@ -224,9 +226,16 @@ function buildReedCluster() {
   return geo;
 }
 
+// 芦苇：近处完整（4 茎 2 穗），中距离简化，远处只剩 2 茎 1 穗
+const REED_LODS = () => [
+  { geometry: buildReedCluster(), dist: 30 },
+  { geometry: buildReedCluster({ stems: 3, plumes: 2, strands: 4, segs: 3, width: 0.028 }), dist: 80 },
+  { geometry: buildReedCluster({ stems: 2, plumes: 1, strands: 3, segs: 2, width: 0.04 }), dist: Infinity },
+];
+const reedKeep = (d) => Math.min(1, Math.max(0.4, 1.3 - d / 140));
+
 export function Reeds({ density = 40 }) {
-  const geometry = useMemo(() => {
-    const geo = buildReedCluster();
+  const data = useMemo(() => {
     const rand = mulberry(2468);
     const offsets = [], params = [];
     // 河两岸各一条芦苇带，浅水边也有一些；用噪声做出一丛一丛的疏密
@@ -238,16 +247,8 @@ export function Reeds({ density = 40 }) {
       offsets.push(pt.x, heightAt(pt.x, pt.z) - 0.05, pt.z);
       params.push(rand() * Math.PI * 2, 0.8 + rand() * 0.45, rand());
     }
-    return setInstances(geo, offsets, params);
+    return buildTiles(offsets, params, { tile: 24, lods: REED_LODS(), height: 3, seed: 9 });
   }, [density]);
-
-  const material = useMemo(() => {
-    return createFoliageMaterial({ stiff: 1.35, kind: 'reeds' }); // 颜色随季节变化（lib/seasons.js）
-  }, []);
-  useFrame(({ clock }) => {
-    material.uniforms.uTime.value = clock.elapsedTime;
-    material.uniforms.uPlayer.value.copy(store.player.pos);
-  });
-  useEffect(() => () => geometry.dispose(), [geometry]);
-  return <mesh geometry={geometry} material={material} frustumCulled={false} />;
+  // 颜色随季节变化（lib/seasons.js）
+  return <FoliageField name="reeds" data={data} kind="reeds" stiff={1.35} keep={reedKeep} />;
 }

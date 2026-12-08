@@ -8,29 +8,33 @@ import { Rain, Lightning } from './Weather.jsx';
 import { Input } from '../lib/Input.js';
 import { windUniforms } from '../lib/materials.js';
 import { store } from '../store.js';
-import { Sky, Clouds, Cirrus, CloudDeck } from './Sky.jsx';
+import { Sky } from './Sky.jsx';
+import { Clouds, Cirrus, CloudDeck } from './Clouds.jsx';
 import { Terrain, DikeTufts } from './Terrain.jsx';
 import { Rice, Meadow } from './Rice.jsx';
 import { Water, Ripples } from './Water.jsx';
-import { Props, Dragonflies } from './Props.jsx';
-import { Wildflowers, Duckweed, Pollen, Butterflies, WireBirds, Bicycle } from './Details.jsx';
+import { Props } from './Props.jsx';
+import { Wildflowers, Duckweed, Pollen, Bicycle } from './Details.jsx';
+import { Dragonflies, Butterflies, WireBirds } from './Critters.jsx';
 import { Player } from './Player.jsx';
 import { Road, Poplars } from './Road.jsx';
 import { RiverWater, Pebbles, Reeds } from './River.jsx';
 import { Egrets } from './Egrets.jsx';
-import { Effects, EffectsLite } from './Effects.jsx';
-import { SY, stepStyle, useStyle } from '../lib/style.js';
+import { Effects, EffectsLite, usePainterlyActive } from './Effects.jsx';
+import { AdaptiveResolution } from './AdaptiveResolution.jsx';
+import { Stats } from './dev/Stats.jsx';
+import { SY, stepStyle } from '../lib/style.js';
+import { PARAMS, isOff } from '../lib/params.js';
 
 // 调试：URL 加 ?off=fx,bloom,pollen,butterflies,meadow,flowers,dragonflies 可以关闭对应图层（排查性能时用）
-export const OFF = new Set((new URLSearchParams(location.search).get('off') || '').split(','));
 
-export function Scene({ season, onRiceCount, quality = 'high' }) {
+export function Scene({ season, onRiceCount, quality = 'high', dpr = 1, onDpr }) {
   const gl = useThree((s) => s.gl);
   const sun = useRef();
   const hemi = useRef();
   const scene = useThree((s) => s.scene);
   const high = quality === 'high';
-  const painterly = useStyle() === 'painterly';
+  const painterlyFx = usePainterlyActive();
 
   // 输入绑定在画布上
   useEffect(() => {
@@ -94,9 +98,9 @@ export function Scene({ season, onRiceCount, quality = 'high' }) {
 
       {/* 稻田与植被 */}
       <Rice step={high ? 0.5 : 0.62} onCount={onRiceCount} />
-      {!OFF.has('meadow') && <Meadow key={painterly ? 'p' : 'c'} count={(high ? 60000 : 22000) * (painterly ? 1.5 : 1)} />}
+      {!isOff('meadow') && <Meadow count={high ? 60000 : 22000} />}
       <DikeTufts />
-      {!OFF.has('flowers') && <Wildflowers count={high ? 5000 : 2500} />}
+      {!isOff('flowers') && <Wildflowers count={high ? 5000 : 2500} />}
 
       {/* 水 */}
       <Water />
@@ -105,29 +109,31 @@ export function Scene({ season, onRiceCount, quality = 'high' }) {
 
       {/* 物件与生物 */}
       <Props />
-      {!OFF.has('forest') && <Forest quality={quality} />}
+      {!isOff('forest') && <Forest quality={quality} />}
       <Bicycle />
       <WireBirds />
-      {!OFF.has('dragonflies') && <Dragonflies />}
-      {!OFF.has('butterflies') && <Butterflies />}
-      {!OFF.has('pollen') && <Pollen count={high ? 900 : 400} />}
+      {!isOff('dragonflies') && <Dragonflies />}
+      {!isOff('butterflies') && <Butterflies />}
+      {!isOff('pollen') && <Pollen count={high ? 900 : 400} />}
 
       {/* 田边的公路、白杨、小河、卵石、芦苇、白鹭 */}
       <Road />
       <Poplars />
       <RiverWater />
       <Pebbles max={high ? 11000 : 6000} />
-      {!OFF.has('reeds') && <Reeds density={high ? 40 : 16} />}
-      {!OFF.has('egrets') && <Egrets />}
+      {!isOff('reeds') && <Reeds density={high ? 40 : 16} />}
+      {!isOff('egrets') && <Egrets />}
 
       {/* 天气 */}
-      {!OFF.has('rain') && <Rain count={high ? 5000 : 2000} />}
+      {!isOff('rain') && <Rain count={high ? 5000 : 2000} />}
       <Lightning />
 
       <Player sunRef={sun} season={season} />
 
-      {high && !OFF.has('fx') && <Effects />}
-      {!high && painterly && !OFF.has('fx') && <EffectsLite />}
+      {PARAMS.stats && <Stats />}
+      {high && !isOff('fx') && <Effects />}
+      {!high && painterlyFx && !isOff('fx') && <EffectsLite />}
+      {onDpr && <AdaptiveResolution dpr={dpr} onChange={onDpr} min={high ? 0.75 : 0.65} max={high ? Math.min(window.devicePixelRatio || 1, 1.5) : 1} />}
     </>
   );
 }

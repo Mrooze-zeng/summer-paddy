@@ -1,13 +1,10 @@
-import { useMemo, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { faceHeading } from '../lib/materials.js';
-import { FIELD } from '../lib/world.js';
 import { mulberry } from '../lib/palette.js';
 import { LAYOUT } from '../lib/layout.js';
 import { toon, swaying, TOON_GRADIENT } from '../lib/materials.js';
-import { SU, SEASON } from '../lib/seasons.js';
-import { WEATHER } from '../lib/weather.js';
+import { SU } from '../lib/seasons.js';
 import { TOD } from '../lib/palette.js';
 import { withSnow } from '../lib/seasonShader.js';
 import { useStyle } from '../lib/style.js';
@@ -19,56 +16,73 @@ const LEAVES = ['#5f9a34', '#78ad42', '#4f8a2e'];
 const CANOPY = Object.fromEntries(LEAVES.map((c) => [c, swaying(new THREE.MeshToonMaterial({ color: c, gradientMap: TOON_GRADIENT }), 0.14, SU.leaf)]));
 const BARK = toon('#6b4a2f');
 
-// 树冠几何：经典 = 多面体（棱角分明的低多边形）；插画 = 更圆的平滑球体（顶点法线平滑，明暗过渡柔和）
-const blobGeoCache = new Map();
-function blobGeo(r, smooth) {
-  const key = r.toFixed(3) + smooth;
-  if (!blobGeoCache.has(key)) {
-    let g = new THREE.IcosahedronGeometry(r, smooth ? 2 : 1);
-    if (smooth) { g.deleteAttribute('normal'); g.deleteAttribute('uv'); g = mergeVertices(g); g.computeVertexNormals(); }
-    blobGeoCache.set(key, g);
+// 树冠几何：经典 = 多面体（棱角分明的低多边形）；插画 = 平滑法线的圆球（面数相同，明暗过渡柔和）
+// 半径 1 的单位球，每个树冠块的大小写进实例矩阵
+function unitBlob(smooth) {
+  let g = new THREE.IcosahedronGeometry(1, 1);
+  if (smooth) { g.deleteAttribute('normal'); g.deleteAttribute('uv'); g = mergeVertices(g); g.computeVertexNormals(); }
+  return g;
+}
+const TRUNK_GEO = (() => { const g = new THREE.CylinderGeometry(0.18, 0.3, 2.6, 7); g.translate(0, 1.3, 0); return g; })();
+const BRANCH_GEO = (() => { const g = new THREE.CylinderGeometry(0.035, 0.08, 1, 5); g.translate(0, 0.5, 0); return g; })();
+
+// 每棵树拆成：树干、6 根枝干、4～6 个树冠块（三种颜色）。
+// 所有树的同类部件合成一个 InstancedMesh，几十棵树只要 5 次绘制（原来每棵十几次）。
+function buildTreeInstances(list) {
+  const m4 = () => new THREE.Matrix4();
+  const trunks = [], branches = [], blobs = [[], [], []];
+  const e = new THREE.Euler(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3();
+  for (const t of list) {
+    const tree = m4().compose(p.set(t.x, t.y, t.z), q.setFromEuler(e.set(0, t.rot, 0)), sc.setScalar(t.scale));
+    trunks.push(tree);
+    // 枝干：平时藏在树冠里，冬天叶子落光后露出来
+    const rb = mulberry(t.seed * 131);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + rb() * 0.5, tilt = 0.5 + rb() * 0.5, len = 1.4 + rb() * 1.1, y = 2.1 + rb() * 0.8;
+      const local = m4().compose(p.set(0, y, 0), q.setFromEuler(e.set(0, a, tilt)), sc.set(1, len, 1));
+      branches.push(tree.clone().multiply(local));
+    }
+    const rc = mulberry(t.seed * 97);
+    const n = 4 + Math.floor(rc() * 3);
+    for (let i = 0; i < n; i++) {
+      const r = 1.1 + rc() * 0.9;
+      const pos = [(rc() - 0.5) * 2.2, 2.9 + rc() * 1.6, (rc() - 0.5) * 2.2];
+      const local = m4().compose(p.set(...pos), q.identity(), sc.setScalar(r));
+      blobs[(i + t.seed) % 3].push(tree.clone().multiply(local));
+    }
   }
-  return blobGeoCache.get(key);
+  return { trunks, branches, blobs };
 }
 
-function Tree({ x, y, z, scale, rot, seed }) {
+function InstancedMatrices({ matrices, geometry, material, castShadow = true, receiveShadow = false, meshRef }) {
+  const ref = useRef();
+  useLayoutEffect(() => {
+    const mesh = ref.current;
+    matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+    if (meshRef) meshRef(mesh);
+  }, [matrices, geometry]);
+  return <instancedMesh ref={ref} args={[geometry, material, matrices.length]} castShadow={castShadow} receiveShadow={receiveShadow} />;
+}
+
+function Trees({ list }) {
+  const data = useMemo(() => buildTreeInstances(list), [list]);
   const smooth = useStyle() === 'painterly';
-  const blobs = useMemo(() => {
-    const rand = mulberry(seed * 97);
-    const n = 4 + Math.floor(rand() * 3);
-    return Array.from({ length: n }, (_, i) => ({
-      r: 1.1 + rand() * 0.9,
-      pos: [(rand() - 0.5) * 2.2, 2.9 + rand() * 1.6, (rand() - 0.5) * 2.2],
-      color: LEAVES[(i + seed) % 3],
-    }));
-  }, [seed]);
-  // 枝干：平时藏在树冠里，冬天叶子落光后露出来
-  const branches = useMemo(() => {
-    const rand = mulberry(seed * 131);
-    return Array.from({ length: 6 }, (_, i) => {
-      const a = (i / 6) * Math.PI * 2 + rand() * 0.5;
-      const tilt = 0.5 + rand() * 0.5;
-      const len = 1.4 + rand() * 1.1;
-      return { a, tilt, len, y: 2.1 + rand() * 0.8 };
-    });
-  }, [seed]);
+  const blob = useMemo(() => unitBlob(smooth), [smooth]);
+  const canopies = useRef([]);
+  // 树冠颜色随季节变化；落光叶子时不再投影、也不渲染
+  useFrame(() => {
+    LEAVES.forEach((c, i) => CANOPY[c].color.copy(SU.canopy[i]));
+    const leafy = SU.leaf.value > 0.02, shadow = SU.leaf.value > 0.3;
+    for (const m of canopies.current) if (m) { m.visible = leafy; m.castShadow = shadow; }
+  });
   return (
-    <group position={[x, y, z]} rotation-y={rot} scale={scale}>
-      <mesh position-y={1.3} castShadow>
-        <cylinderGeometry args={[0.18, 0.3, 2.6, 7]} />
-        <primitive object={BARK} attach="material" />
-      </mesh>
-      {branches.map((b, i) => (
-        <group key={'b' + i} position-y={b.y} rotation={[0, b.a, b.tilt]}>
-          <mesh position-y={b.len / 2} material={BARK} castShadow>
-            <cylinderGeometry args={[0.035, 0.08, b.len, 5]} />
-          </mesh>
-        </group>
-      ))}
-      {blobs.map((b, i) => (
-        <mesh key={i} position={b.pos} geometry={blobGeo(b.r, smooth)} castShadow receiveShadow userData={{ canopy: true }}>
-          <primitive object={CANOPY[b.color]} attach="material" />
-        </mesh>
+    <group name="trees">
+      <InstancedMatrices matrices={data.trunks} geometry={TRUNK_GEO} material={BARK} />
+      <InstancedMatrices matrices={data.branches} geometry={BRANCH_GEO} material={BARK} />
+      {data.blobs.map((mats, k) => (
+        <InstancedMatrices key={k} matrices={mats} geometry={blob} material={CANOPY[LEAVES[k]]} receiveShadow meshRef={(m) => { canopies.current[k] = m; }} />
       ))}
     </group>
   );
@@ -142,99 +156,25 @@ function PowerLine({ poles }) {
   );
 }
 
+const TREE_LIST = [...LAYOUT.trees, LAYOUT.bigTree];
+
 export function Props() {
-  const { trees, bigTree, scarecrows, hut, poles } = LAYOUT;
-  const group = useRef();
-  const canopies = useRef(null);
+  const { scarecrows, hut, poles } = LAYOUT;
   const lamp = useRef();
   useFrame(() => {
     // 入夜：窗户亮灯，屋前地面上洒一小片暖光
     WINDOW.color.copy(WINDOW_DAY).lerp(WINDOW_NIGHT, TOD.night);
     lamp.current.intensity = TOD.night * 7;
     lamp.current.visible = TOD.night > 0.02;
-    // 树冠颜色随季节变化；落光叶子时不再投影、也不渲染
-    LEAVES.forEach((c, i) => CANOPY[c].color.copy(SU.canopy[i]));
-    if (!canopies.current) {
-      canopies.current = [];
-      group.current.traverse((o) => o.userData.canopy && canopies.current.push(o));
-    }
-    const leafy = SU.leaf.value > 0.02;
-    for (const m of canopies.current) { m.visible = leafy; m.castShadow = SU.leaf.value > 0.3; }
   });
   return (
-    <group ref={group}>
-      {trees.map((t, i) => <Tree key={i} {...t} />)}
-      <Tree {...bigTree} />
+    <group name="props">
+      <Trees list={TREE_LIST} />
       {scarecrows.map((s, i) => <Scarecrow key={i} {...s} />)}
       <Hut {...hut} />
       {/* 小屋门前的灯光：门朝公路（-x 方向） */}
       <pointLight ref={lamp} position={[hut.x - 2.6, hut.y + 1.6, hut.z + 0.8]} color="#ffb565" intensity={0} distance={16} decay={1.6} />
       <PowerLine poles={poles} />
-    </group>
-  );
-}
-
-// ---------- 蜻蜓：在稻田上空绕圈、走走停停 ----------
-const WING_POSE = [[1, 0.04], [-1, 0.04], [1, -0.03], [-1, -0.03]];
-
-export function Dragonflies({ count = 26 }) {
-  const flies = useMemo(() => {
-    const rand = mulberry(31);
-    return Array.from({ length: count }, () => ({
-      cx: (rand() * 2 - 1) * FIELD.half * 0.9,
-      cz: (rand() * 2 - 1) * FIELD.half * 0.9,
-      r: 2 + rand() * 6,
-      sp: 0.3 + rand() * 0.5,
-      ph: rand() * 10,
-      hgt: 1.6 + rand() * 1.8,
-    }));
-  }, [count]);
-
-  const { body, wing } = useMemo(() => {
-    const body = new THREE.CylinderGeometry(0.018, 0.012, 0.32, 5);
-    body.rotateX(Math.PI / 2);
-    const wing = new THREE.PlaneGeometry(0.22, 0.05);
-    wing.translate(0.11, 0, 0);
-    wing.rotateX(-Math.PI / 2);
-    return { body, wing };
-  }, []);
-
-  const group = useRef();
-  const prev = useMemo(() => new THREE.Vector3(), []);
-
-  useFrame(({ clock }) => {
-    const t = clock.elapsedTime;
-    group.current.children.forEach((d, i) => {
-      const u = flies[i];
-      // 秋天红蜻蜓最多，冬天没有；下雨天、夜里不出来
-      d.visible = i / flies.length < SEASON.dragonflies * (1 - Math.min(1, WEATHER.p.rain * 2)) * (1 - TOD.night);
-      if (!d.visible) return;
-      prev.copy(d.position);
-      const tt = t * u.sp + u.ph;
-      const jerk = tt + Math.sin(tt * 2.3) * 0.35;
-      d.position.set(
-        u.cx + Math.cos(jerk) * u.r + Math.sin(jerk * 1.7) * 1.2,
-        u.hgt + Math.sin(tt * 3.1) * 0.25,
-        u.cz + Math.sin(jerk * 0.8) * u.r,
-      );
-      faceHeading(d, prev);
-      const flap = Math.sin(t * 60 + u.ph) * 0.5;
-      for (let w = 1; w < d.children.length; w++) d.children[w].rotation.z = (w % 2 ? 1 : -1) * flap;
-    });
-  });
-
-  return (
-    <group ref={group}>
-      {flies.map((_, i) => (
-        <group key={i}>
-          <mesh geometry={body}><meshToonMaterial color="#c24a2c" gradientMap={TOON_GRADIENT} /></mesh>
-          {WING_POSE.map(([side, z], w) => (
-            <mesh key={w} geometry={wing} position-z={z} scale-x={side}>
-              <meshBasicMaterial color="#ffffff" transparent opacity={0.45} side={THREE.DoubleSide} depthWrite={false} />
-            </mesh>
-          ))}
-        </group>
-      ))}
     </group>
   );
 }

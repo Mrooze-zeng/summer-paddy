@@ -171,10 +171,3 @@ export function buildBladeCluster({ blades = 7, segs = 3, height = 1, width = 0.
   geo.setIndex(indices);
   return geo;
 }
-
-export function setInstances(geo, offsets, params) {
-  geo.setAttribute('aOffset', new THREE.InstancedBufferAttribute(new Float32Array(offsets), 3));
-  geo.setAttribute('aParams', new THREE.InstancedBufferAttribute(new Float32Array(params), 3));
-  geo.instanceCount = offsets.length / 3;
-  return geo;
-}

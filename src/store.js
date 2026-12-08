@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { heightAt } from './lib/world.js';
+import { PARAMS } from './lib/params.js';
 
 // 调试：网址加 ?spawn=x,z 可以直接出生在指定位置（例如 ?spawn=-80,10 在公路边）
-const spawn = (new URLSearchParams(location.search).get('spawn') || '0,0').split(',').map(Number);
-const [sx, sz] = spawn.length === 2 && spawn.every(Number.isFinite) ? spawn : [0, 0];
+const [sx, sz] = PARAMS.spawn;
 
 // 每帧都会变的状态放在可变对象里，由各组件的 useFrame 读写，避免触发 React 重渲染。
 export const store = {

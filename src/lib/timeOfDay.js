@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { PALETTE, TOD, sunDir, realSunDir, moonDir } from './palette.js';
 import { SEASON, stepSeason } from './seasons.js';
 import { WEATHER, stepWeather, greyOut } from './weather.js';
+import { PARAMS } from './params.js';
 
 // 24 小时系统：一天中的若干关键帧，按当前时刻在相邻两帧之间插值。
 // 颜色可以写成 [颜色, 亮度倍数]，亮度 > 1 的部分会被辉光放大。
@@ -217,9 +218,7 @@ export function setHour(h) { TOD.hour = ((h % 24) + 24) % 24; applyTimeOfDay(TOD
 
 // 初始时刻：支持网址 ?time=18.5，以及 dawn / morning / noon / afternoon / dusk / night 这些别名
 const ALIASES = { dawn: 6.2, sunrise: 6.2, morning: 8.5, noon: 12.5, afternoon: 16, dusk: 18.4, sunset: 18.4, night: 22, midnight: 0 };
-const q = new URLSearchParams(location.search);
-const qt = q.get('time');
+const qt = PARAMS.time;
 TOD.hour = qt == null ? 16 : ALIASES[qt] ?? (Number.isFinite(parseFloat(qt)) ? parseFloat(qt) : 16);
-const qs = q.get('speed');
-if (qs != null && Number.isFinite(parseFloat(qs))) TOD.speed = parseFloat(qs);
+if (PARAMS.speed != null) TOD.speed = PARAMS.speed;
 applyTimeOfDay(TOD.hour);

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import * as THREE from 'three';
+import { PARAMS } from './params.js';
 
 // 画风：经典（清晰的三阶卡通明暗）/ 插画（柔和、温暖、像手绘插画）。
 // 切换时约 1.5 秒平滑过渡：所有相关着色器都读同一个 uniform SY.k（0 = 经典，1 = 插画），
@@ -10,7 +11,7 @@ export const STYLE_LIST = [
   { key: 'painterly', label: '插画' },
 ];
 
-const initial = new URLSearchParams(location.search).get('style');
+const initial = PARAMS.style;
 export const STYLE = { current: initial === 'painterly' ? 'painterly' : 'classic', k: 0 };
 STYLE.k = STYLE.current === 'painterly' ? 1 : 0;
 export const SY = { k: { value: STYLE.k } };

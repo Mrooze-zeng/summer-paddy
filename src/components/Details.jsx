@@ -1,7 +1,6 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { faceHeading } from '../lib/materials.js';
 import { FIELD, heightAt, dikeFactor, dikeDistance, outsideField } from '../lib/world.js';
 import { mulberry, sunDir, TOD } from '../lib/palette.js';
 import { SU, SEASON } from '../lib/seasons.js';
@@ -214,110 +213,6 @@ export function Pollen({ count = 1200, box = 36 }) {
   });
 
   return <points geometry={geometry} material={material} frustumCulled={false} />;
-}
-
-// ---------- 蝴蝶：贴着田埂和花丛翩翩飞 ----------
-export function Butterflies({ count = 16 }) {
-  const flies = useMemo(() => {
-    const rand = mulberry(616);
-    const colors = ['#fff8e6', '#ffe066', '#ffd2a1', '#ffffff'];
-    return Array.from({ length: count }, () => {
-      const cellX = Math.round(((rand() * 2 - 1) * FIELD.half) / FIELD.cell) * FIELD.cell;
-      const along = (rand() * 2 - 1) * FIELD.half;
-      const vertical = rand() < 0.5;
-      return {
-        cx: vertical ? cellX : along, cz: vertical ? along : cellX,
-        vertical,
-        span: 3 + rand() * 6,
-        sp: 0.25 + rand() * 0.35,
-        ph: rand() * 20,
-        color: colors[Math.floor(rand() * colors.length)],
-      };
-    });
-  }, [count]);
-
-  const wing = useMemo(() => {
-    const shape = new THREE.Shape();
-    shape.moveTo(0, 0);
-    shape.bezierCurveTo(0.05, 0.09, 0.15, 0.1, 0.14, 0.02);
-    shape.bezierCurveTo(0.14, -0.04, 0.08, -0.09, 0, 0);
-    const g = new THREE.ShapeGeometry(shape, 6);
-    g.rotateX(-Math.PI / 2);
-    return g;
-  }, []);
-
-  const group = useRef();
-  const prev = useMemo(() => new THREE.Vector3(), []);
-  useFrame(({ clock }) => {
-    const t = clock.elapsedTime;
-    group.current.children.forEach((b, i) => {
-      const u = flies[i];
-      // 春夏多，秋天少，冬天没有；下雨天、夜里都躲起来
-      b.visible = i / flies.length < SEASON.butterflies * (1 - Math.min(1, WEATHER.p.rain * 2)) * (1 - TOD.night);
-      if (!b.visible) return;
-      prev.copy(b.position);
-      const tt = t * u.sp + u.ph;
-      const a = Math.sin(tt) * u.span;
-      const wob = Math.sin(tt * 3.7) * 0.6 + Math.sin(tt * 1.9) * 0.4;
-      const x = u.vertical ? u.cx + wob : u.cx + a;
-      const z = u.vertical ? u.cz + a : u.cz + wob;
-      b.position.set(x, heightAt(x, z) + 0.6 + Math.abs(Math.sin(tt * 5.0)) * 0.35 + Math.sin(tt * 1.3) * 0.25, z);
-      faceHeading(b, prev);
-      const flap = Math.sin(t * 22 + u.ph) * 1.1;
-      b.children[0].rotation.z = flap;
-      b.children[1].rotation.z = -flap;
-    });
-  });
-
-  return (
-    <group ref={group}>
-      {flies.map((f, i) => (
-        <group key={i}>
-          <mesh geometry={wing}><meshBasicMaterial color={f.color} side={THREE.DoubleSide} /></mesh>
-          <mesh geometry={wing} scale-x={-1}><meshBasicMaterial color={f.color} side={THREE.DoubleSide} /></mesh>
-        </group>
-      ))}
-    </group>
-  );
-}
-
-// ---------- 停在电线上的小鸟（偶尔转头） ----------
-export function WireBirds({ count = 9 }) {
-  const birds = useMemo(() => {
-    const rand = mulberry(2024);
-    const poles = LAYOUT.poles;
-    return Array.from({ length: count }, () => {
-      const i = Math.floor(rand() * (poles.length - 1));
-      const t = 0.15 + rand() * 0.7;
-      const a = poles[i], b = poles[i + 1];
-      const off = rand() < 0.5 ? -0.7 : 0.7;
-      return {
-        pos: [a.x + (b.x - a.x) * t + off, a.y + 6.65 + (b.y - a.y) * t - Math.sin(t * Math.PI) * 0.9 + 0.08, a.z],
-        rot: rand() < 0.5 ? 0 : Math.PI,
-        ph: rand() * 10,
-      };
-    });
-  }, [count]);
-  const refs = useRef([]);
-  useFrame(({ clock }) => {
-    const t = clock.elapsedTime;
-    refs.current.forEach((h, i) => {
-      const ph = birds[i].ph;
-      h.rotation.y = Math.sin(Math.floor(t * 0.7 + ph) * 12.9898) * 0.9; // 一顿一顿地转头
-    });
-  });
-  const body = toon('#4a3b30'), belly = toon('#e8dcc4'), beak = toon('#e0a040');
-  return birds.map((b, i) => (
-    <group key={i} position={b.pos} rotation-y={b.rot}>
-      <mesh material={body} position-y={0.07} scale={[0.7, 0.75, 1.1]} castShadow><sphereGeometry args={[0.09, 10, 8]} /></mesh>
-      <mesh material={belly} position={[0, 0.05, 0.04]} scale={[0.55, 0.6, 0.8]}><sphereGeometry args={[0.09, 10, 8]} /></mesh>
-      <mesh material={body} position={[0, 0.07, -0.13]} rotation-x={-0.5}><boxGeometry args={[0.05, 0.015, 0.1]} /></mesh>
-      <group ref={(el) => (refs.current[i] = el)} position={[0, 0.16, 0.05]}>
-        <mesh material={body}><sphereGeometry args={[0.055, 10, 8]} /></mesh>
-        <mesh material={beak} position-z={0.06} rotation-x={Math.PI / 2}><coneGeometry args={[0.015, 0.04, 5]} /></mesh>
-      </group>
-    </group>
-  ));
 }
 
 // ---------- 靠在大树下的旧自行车 ----------

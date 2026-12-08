@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PARAMS } from './params.js';
 
 // 四季系统：每个季节一套参数。切换时在约 3 秒内平滑插值，
 // 结果写进下面的共享 uniform 对象（SU），着色器直接引用它们，所以不用重建任何材质。
@@ -158,6 +159,6 @@ export function stepSeason(dt) {
 }
 
 // 初始季节：支持网址 ?season=winter
-const initial = new URLSearchParams(location.search).get('season');
+const initial = PARAMS.season;
 SEASON.current = PRESETS[initial] ? initial : 'summer';
 mix(PRESETS[SEASON.current], PRESETS[SEASON.current], 1);

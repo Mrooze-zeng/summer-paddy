@@ -57,6 +57,7 @@ npm run preview    # 预览打包结果
 | `style` | 初始画风：`classic` / `painterly` | `?style=painterly` |
 | `spawn` | 出生位置 `x,z`（米） | `?spawn=-84,40` 公路上，`?spawn=-97,-16` 河边 |
 | `off` | 关闭图层，逗号分隔（排查性能用） | `?off=fx,bloom,meadow,reeds` |
+| `stats` | 显示性能面板 | `?stats` |
 
 `off` 可选值：`fx`（全部后期）、`bloom`（辉光）、`meadow`（草地）、`flowers`（野花）、`reeds`（芦苇）、`pollen`（飘浮粒子）、`rain`（雨丝）、`butterflies`、`dragonflies`、`egrets`、`forest`（山林）。
 
@@ -184,42 +185,57 @@ npm run preview    # 预览打包结果
 ```
 src/
   main.jsx               入口：先初始化时间 / 季节 / 天气和共享配色（timeOfDay），再挂载 React
-  App.jsx                <Canvas> + 界面层（加载 / 开场、操作提示、季节 / 天气 / 时间 / 画质 / 环境音面板、触屏控件）
-  store.js               每帧变化的共享状态（角色位置速度、输入、涟漪生成函数）；?spawn 参数
+  App.jsx                <Canvas> + 界面层（加载 / 开场、操作提示、季节 / 画风 / 画质 / 环境音 / 天气 / 时间面板、触屏控件）；持有渲染分辨率 state
+  store.js               每帧变化的共享状态（角色位置速度、输入、涟漪生成函数、脚步声回调）
   styles.css             界面样式
   components/
-    Scene.jsx            雾、灯光、组装所有场景组件；每帧推进时间 / 季节 / 天气并同步灯光、雾和风；?off 参数
+    Scene.jsx            雾、灯光、组装所有场景组件；每帧推进时间 / 季节 / 天气 / 画风并同步灯光、雾和风
     Panel.jsx            <TimePanel> 时钟、拖动条、播放 / 暂停、流速；<WeatherPanel> 天气按钮和自动天气
+    AdaptiveResolution.jsx  按帧率自动调整渲染分辨率
+    dev/Stats.jsx        ?stats 性能面板（帧率、绘制次数、三角形数、分辨率）
+    ── 天空与天气
+    Sky.jsx              <Sky> 渐变天空 + 太阳 + 霞光 + 粉色带 + 月亮 + 星星
+    Clouds.jsx           <Clouds> 积云 / 火烧云 / 积雨云塔；<CloudDeck> 跟随天气的整片云幕；<Cirrus> 卷云 / 霞光云
     Weather.jsx          <Rain> 雨丝；<Lightning> 闪电
-    Sky.jsx              <Sky> 渐变天空 + 太阳 + 霞光 + 粉色带 + 月亮 + 星星；<Clouds> 积云 / 火烧云；<Cirrus> 卷云 / 霞光云；<CloudDeck> 跟随天气的整片云幕（多云 / 雨 / 雷雨 / 雾）
+    ── 地面与植被
     Terrain.jsx          <Terrain> 地形（顶点色、烘焙接触阴影、季节色调、积雪）；<DikeTufts> 田埂小草
-    Rice.jsx             <Rice> 稻田、<Meadow> 田边草地（共用叶片着色器）
+    FoliageField.jsx     分块渲染的植被：每块按镜头距离切换细节层级、抽稀远处实例（稻子、草地、芦苇共用）
+    Rice.jsx             <Rice> 稻田、<Meadow> 田边草地（各自的细节层级和摆放）
+    Forest.jsx           <Forest> 山上的阔叶树、针叶树、灌木（分块 InstancedMesh，季节变色、积雪、空气透视）
     Water.jsx            <Water> 水田水面（雨点涟漪、冬天结冰）；<Ripples> 涟漪和水花对象池
     Road.jsx             <Road> 柏油路面 + 里程桩；<Poplars> 白杨（实例化，季节变色 / 落叶）
     River.jsx            <RiverWater> 流动的河水（冬天两岸结冰）；<Pebbles> 鹅卵石；<Reeds> 芦苇
-    Forest.jsx           <Forest> 山上的阔叶树、针叶树、灌木（InstancedMesh，季节变色、积雪、空气透视）
-    Props.jsx            树（季节变色 / 开花 / 落叶）、稻草人、小屋（屋顶积雪、夜里窗户亮灯）、电线杆；<Dragonflies> 蜻蜓
-    Details.jsx          野花、浮萍、飘浮粒子（花瓣 / 花粉 / 萤火虫 / 落叶 / 雪）、蝴蝶、电线上的小鸟、自行车
+    ── 物件与生物
+    Props.jsx            田边的树（实例化，季节变色 / 开花 / 落叶）、稻草人、小屋（屋顶积雪、夜里窗户亮灯）、电线杆
+    Details.jsx          野花、浮萍、飘浮粒子（花瓣 / 花粉 / 萤火虫 / 落叶 / 雪）、自行车
+    Critters.jsx         <Dragonflies> 蜻蜓、<Butterflies> 蝴蝶、<WireBirds> 电线上的小鸟（都是实例化）
     Egrets.jsx           <Egrets> 白鹭：站立 / 啄食 / 被惊飞 / 飞越
-    Character.jsx        <Character> 原创角色和四季衣着（OUTFITS），通过 ref 暴露 animate(dt, state)
-    Player.jsx           <Player> 移动 / 跳跃 / 碰撞 / 蹚水 / 冰面行走，第三人称相机，阴影相机跟随
+    Character.jsx        <Character> 原创角色和四季衣着（OUTFITS），通过 ref 暴露 animate(dt, state)，返回脚着地事件
+    Player.jsx           <Player> 移动 / 跳跃 / 碰撞 / 蹚水 / 冰面行走 / 脚步声，第三人称相机，阴影相机跟随
+    ── 后期
     Effects.jsx          后期处理：辉光、色调映射、暖色调色、插画风格（笔触、调色、纸纹）、暗角、颗粒、SMAA；<EffectsLite> 低画质的插画调色
   lib/
-    world.js             全局参数（稻田尺寸、水位）、地形高度 heightAt()、水位 waterLevelAt()、脚下表面 surfaceAt()
+    params.js            网址参数统一解析（PARAMS、isOff）
+    ── 世界
+    world.js             全局参数（稻田尺寸、水位）、田埂、地形高度 heightAt()、水位 waterLevelAt()、脚下表面 surfaceAt()
     corridor.js          公路和小河的中心线、路基 / 河床 / 河谷挖填、最近点查询、带状网格生成
-    style.js             画风系统：当前画风、平滑过渡的 uniform SY.k、经典 / 插画两套卡通明暗渐变、描边粗细、useStyle() 订阅
-    forest.js            山林的摆放数据（树林密度噪声、树种按海拔分布、林缘灌木、碰撞体）
     layout.js            物件摆放数据和碰撞体（树、小屋、电线杆、白杨、里程桩）
+    forest.js            山林的摆放数据（树林密度噪声、树种按海拔分布、林缘灌木、碰撞体）
+    chunks.js            大量实例的分块、细节层级和远处抽稀（buildTiles / updateTiles）
+    ── 时间、季节、天气、画风
     palette.js           全场景共享配色 PALETTE、时间数值 TOD、主光 / 太阳 / 月亮方向、可复现随机数
     timeOfDay.js         24 小时关键帧和太阳 / 月亮轨迹；按时刻插值后叠加季节色调、天气和闪电，写入 PALETTE / TOD
-    weather.js           五种天气预设、平滑过渡、地面湿度、闪电和雷声事件、自动天气；共享 uniform WU（风、雨、湿度）
     seasons.js           四季预设，插值后写入共享 uniform SU 和 SEASON
+    weather.js           五种天气预设（含云的参数）、平滑过渡、地面湿度、闪电和雷声事件、自动天气；共享 uniform WU
+    style.js             画风系统：当前画风、平滑过渡的 uniform SY.k、经典 / 插画两套卡通明暗渐变、描边粗细、useStyle() 订阅
+    ── 着色器与材质
+    foliage.js           叶片着色器（风、稻浪、角色推开、逆光透光、季节、画风）和叶丛几何体
     seasonShader.js      地形季节色调 + 积雪、物体顶面积雪的着色器注入
-    foliage.js           叶片着色器（风、稻浪、角色推开、逆光透光、季节生长 / 下垂 / 积雪）和叶丛几何体
     cloudShadow.js       云影 GLSL 函数，注入地形、植被、水面
-    materials.js         toon 渐变贴图、角色柔和明暗材质 charToon、按颜色生成的描边 outlineFor、树冠摆动材质、共享风场时间
+    materials.js         toon 材质、角色柔和明暗材质 charToon、描边 outlineFor、树冠摆动材质、共享风场时间
+    ── 其他
     Input.js             键盘 / 鼠标 / 触屏输入，dispose() 卸载监听
-    Ambience.js          Web Audio 实时合成的环境音（风、雨、雷、蝉、鸟、蟋蟀、蛙），随季节、时刻、天气变化
+    Ambience.js          Web Audio 实时合成的环境音（风、雨、雷、蝉、鸟、蟋蟀、蛙）和脚步声
 ```
 
 ## 架构说明
@@ -270,18 +286,26 @@ src/
 | 稻田尺寸、水位 | `src/lib/world.js` 的 `FIELD` |
 | 田埂弯曲程度、宽窄、埂顶起伏 | `src/lib/world.js` 的 `dikeOffset`、`dikeHalfWidth`、`dikeHeight`；颜色在 `src/components/Terrain.jsx` |
 | 风（稻浪大小、抖动） | `src/lib/foliage.js` 顶点着色器里的 `gust`、`flutter`，风向 `uWindDir` |
-| 云的形状和颜色 | `src/components/Sky.jsx` 的 `buildCloudGeometry`（积云）/ `buildTowerGeometry`（积雨云塔）；颜色在各时刻关键帧里 |
+| 云的形状和颜色 | `src/components/Clouds.jsx` 的 `buildCloudGeometry`（积云）/ `buildTowerGeometry`（积雨云塔）；颜色在各时刻关键帧里 |
 | 各天气下云的数量、大小、高度、云幕 | `src/lib/weather.js` 的 `PRESETS`：`cloudCount` 显示比例、`cloudScale` 大小、`cloudFlat` 压扁程度、`cloudLower` 下压高度、`tower` 积雨云塔、`deck` / `deckH` 云幕浓度和高度 |
 | 云影浓淡 | 各时刻关键帧里的 `cloudShadow`，以及天气里的 `cs` 倍数 |
 | 调色、辉光 | `src/components/Effects.jsx` 的 `gradeShader` 和 `<Bloom>` |
 | 白鹭数量和飞越间隔 | `src/components/Egrets.jsx` 的 `STANDING`、`FLYERS`、`flyoverTimer` |
 | 环境音 | `src/lib/Ambience.js`：总音量 `MASTER`，各季节比例 `SEASON_MIX`，各层基础音量在 `apply()` 里 |
 | 植被密度 | `src/components/Scene.jsx` 里各组件的 `count` / `step` / `density`（分高低画质两档） |
+| 植被的细节层级、远处抽稀 | `src/components/Rice.jsx` 的 `RICE_LODS`、`MEADOW_LODS`、`keepByDistance`；芦苇在 `src/components/River.jsx` 的 `REED_LODS` |
+| 自动分辨率的范围和帧率阈值 | `src/components/Scene.jsx` 里 `<AdaptiveResolution>` 的 `min` / `max`；阈值在 `src/components/AdaptiveResolution.jsx` |
 
 ## 画质与性能
 
-- 推荐使用独立显卡或较新的集显；手机和老电脑可以切到“画质 低”。
-- 卡顿时可以用 `?off=` 逐个关闭图层定位，最重的通常是 `fx`（后期）、`meadow`（草地）、`reeds`（芦苇）、`rain`（雨丝）、`forest`（山林）。低画质下山林只画一半，也不投影。
+- 推荐使用独立显卡或较新的集显；手机和老电脑可以切到“画质 低”（触屏设备默认低画质）。
+- **自动分辨率**：帧率低于 48 时自动降低渲染分辨率（高画质最低 0.75 倍，低画质最低 0.65 倍），稳定在 58 帧以上再升回去（高画质最高 1.5 倍）。
+- **植被分块 + 细节层级**：稻子、草地、芦苇按 24～32 米分块，镜头看不到的块整块跳过；近处叶片多，中远处换成叶片少、更宽的简化模型，远处只画一部分（随机抽样，看起来只是略稀）。
+- **山林**：按 190 米分块剔除；260 米外不画灌木和树干；不投影（阴影只覆盖角色周围几十米）。
+- **实例化**：田边的树、蜻蜓、蝴蝶、山林都合成 InstancedMesh，几十棵树只要几次绘制。
+- **插画后期**只在插画风格下挂载；经典风格不多一次全屏采样。
+- 网址加 `?stats` 显示帧率、每帧绘制次数、三角形数和当前分辨率；控制台里 `__breakdown()` 列出三角形最多的物体。
+- 卡顿时可以用 `?off=` 逐个关闭图层定位，最重的通常是 `fx`（后期）、`meadow`（草地）、`reeds`（芦苇）、`rain`（雨丝）、`forest`（山林）。低画质下山林只画一半。
 - 如果画面偶尔整屏变黑，先试试 `?off=bloom`，确认是不是辉光在这块显卡上出了问题。
 
 ## 部署

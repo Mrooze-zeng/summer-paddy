@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { SEASON } from './seasons.js';
 import { TOD } from './palette.js';
+import { PARAMS } from './params.js';
 
 // 天气系统：晴 / 多云 / 雨 / 雷雨 / 雾。切换时约 4 秒平滑过渡；地面湿度跟着雨慢慢变化（雨停后慢慢变干）。
 // 天气参数会叠加在 24 小时 × 季节的配色之上（见 lib/timeOfDay.js）。
@@ -119,7 +120,7 @@ export function stepWeather(dt) {
 }
 
 // 初始天气：支持网址 ?weather=rain
-const initial = new URLSearchParams(location.search).get('weather');
+const initial = PARAMS.weather;
 if (initial === 'auto') setAutoWeather(true);
 else if (PRESETS[initial]) {
   WEATHER.current = initial;

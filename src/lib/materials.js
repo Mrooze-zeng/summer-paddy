@@ -28,21 +28,23 @@ export function swaying(material, strength = 0.12, leaf = { value: 1 }) {
       .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform float uLeaf;\nuniform float uWindAmp;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         transformed *= uLeaf;
-        vec4 wp = modelMatrix * vec4(transformed, 1.0);
+        // 实例化网格：用实例矩阵算世界坐标，偏移量除以实例缩放，摆幅和普通网格一致
+        #ifdef USE_INSTANCING
+          vec4 wp = modelMatrix * instanceMatrix * vec4(transformed, 1.0);
+          float invS = 1.0 / length(instanceMatrix[0].xyz);
+        #else
+          vec4 wp = modelMatrix * vec4(transformed, 1.0);
+          float invS = 1.0;
+        #endif
         float sway = sin(uTime * 1.3 + wp.x * 0.15 + wp.z * 0.1) + 0.5 * sin(uTime * 2.7 + wp.y);
-        transformed.x += sway * uWindAmp * ${strength.toFixed(3)} * max(wp.y - 1.5, 0.0) * 0.12;
-        transformed.z += sway * uWindAmp * ${(strength * 0.6).toFixed(3)} * max(wp.y - 1.5, 0.0) * 0.12;`);
+        float amp = sway * uWindAmp * max(wp.y - 1.5, 0.0) * 0.12 * invS;
+        transformed.x += amp * ${strength.toFixed(3)};
+        transformed.z += amp * ${(strength * 0.6).toFixed(3)};`);
   };
   m.customProgramCacheKey = () => 'sway' + strength;
   return m;
 }
 
-// 让小飞虫朝向水平运动方向（只用水平分量，避免垂直运动时 lookAt 产生 NaN）
-export function faceHeading(obj, prevPos) {
-  const dx = obj.position.x - prevPos.x, dz = obj.position.z - prevPos.z;
-  if (dx * dx + dz * dz < 1e-8) return;
-  obj.rotation.set(0, Math.atan2(dx, dz), 0);
-}
 
 // ---------- 角色材质 ----------
 // 柔和的明暗渐变（线性插值、暗部抬亮），比三阶色块更像手绘插画，不会显得生硬
@@ -102,8 +104,6 @@ export function outlineFor(color, width = 0.0065) {
   outlineCache.set(key, m);
   return m;
 }
-// 兼容旧代码：默认的深棕描边
-export const OUTLINE = outlineFor('#8a6a50');
 
 // 实例化网格用的摆动材质（白杨树冠）：按实例的世界位置决定相位，叶子沙沙地抖
 export function swayingInstanced(material, strength = 0.1, leaf = { value: 1 }) {

@@ -1,10 +1,11 @@
-import { forwardRef, useMemo, useRef } from 'react';
+import { forwardRef, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { TOD } from '../lib/palette.js';
 import * as THREE from 'three';
 import { Effect, EffectAttribute, BlendFunction, ToneMappingMode } from 'postprocessing';
-import { SY } from '../lib/style.js';
+import { SY, STYLE } from '../lib/style.js';
 import { EffectComposer, Bloom, ToneMapping, Vignette, Noise, SMAA } from '@react-three/postprocessing';
+import { isOff } from '../lib/params.js';
 
 // 自定义调色：暗部提亮偏暖、高光偏金、整体略微褪色（胶片 / 回忆感）
 const gradeShader = /* glsl */`
@@ -98,6 +99,18 @@ const Painterly = forwardRef(function Painterly({ lite = false }, ref) {
   return <primitive ref={ref} object={effect} dispose={null} />;
 });
 
+// 插画效果是否需要挂载：选了插画风格，或者正在从插画淡出。
+// 经典风格下完全不挂这个通道，省掉一次全屏采样和深度读取。
+export function usePainterlyActive() {
+  const [active, setActive] = useState(() => STYLE.current === 'painterly' || SY.k.value > 0);
+  const ref = useRef(active);
+  useFrame(() => {
+    const a = STYLE.current === 'painterly' || SY.k.value > 0.001;
+    if (a !== ref.current) { ref.current = a; setActive(a); }
+  });
+  return active;
+}
+
 // 低画质 + 插画风格：只做调色和纸纹（不做笔触滤镜，手机也跑得动）
 export function EffectsLite() {
   return (
@@ -110,7 +123,7 @@ export function EffectsLite() {
 }
 
 export function Effects() {
-  const off = new Set((new URLSearchParams(location.search).get('off') || '').split(','));
+  const painterly = usePainterlyActive();
   const bloom = useRef();
   // 黄昏时辉光更强，火烧云和萤火虫更“亮”
   // 插画风格：辉光更柔更散
@@ -118,10 +131,10 @@ export function Effects() {
   return (
     <EffectComposer multisampling={0}>
       {/* 柔和辉光：太阳、水面碎光、逆光叶尖、花粉 */}
-      {!off.has('bloom') && <Bloom ref={bloom} mipmapBlur luminanceThreshold={1.0} luminanceSmoothing={0.3} intensity={0.75} radius={0.78} />}
+      {!isOff('bloom') && <Bloom ref={bloom} mipmapBlur luminanceThreshold={1.0} luminanceSmoothing={0.3} intensity={0.75} radius={0.78} />}
       <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
       <WarmGrade strength={1} />
-      <Painterly />
+      {painterly && <Painterly />}
       <Vignette offset={0.28} darkness={0.5} />
       <Noise premultiply blendFunction={BlendFunction.SOFT_LIGHT} opacity={0.14} />
       <SMAA />
