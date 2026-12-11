@@ -1,9 +1,11 @@
+import * as THREE from 'three';
 import { windUniforms } from './materials.js';
-import { TOD } from './palette.js';
+import { TOD, sunDir, PALETTE } from './palette.js';
 import { SU } from './seasons.js';
 import { CLOUD_SHADOW_GLSL } from './cloudShadow.js';
 import { WU } from './weather.js';
 import { SY } from './style.js';
+import { getRampTexture } from './ramps.js';
 
 // 积雪：平地和朝上的面先积雪，用噪声做出斑驳的边缘；海拔高于雪线的山顶常年覆雪
 const SNOW_GLSL = /* glsl */`
@@ -24,7 +26,7 @@ const SNOW_GLSL = /* glsl */`
 
 const SNOW_COLOR = 'vec3(0.93, 0.95, 0.985)';
 
-// 地形：云影 + 草地季节色调（只作用于 aGrass = 1 的草地部分）+ 积雪
+// 地形：Summer Afternoon 色带 (ramps.png) + 云影 + HSV 空气透视 + 季节枯黄与积雪
 export function withSeasonTerrain(material) {
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
@@ -35,6 +37,10 @@ export function withSeasonTerrain(material) {
       uSnowLine: SU.snowLine,
       uWet: WU.wet,
       uAfternoon: SY.a,
+      uGreenShift: SU.greenShift,
+      tRamp: { value: getRampTexture() },
+      uSunDir: { value: sunDir },
+      uDayTint: { value: PALETTE.foliageTint },
     });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aGrass;\nvarying float vGrass;\nvarying vec3 vWPos;\nvarying vec3 vWN;')
@@ -48,31 +54,72 @@ export function withSeasonTerrain(material) {
         uniform vec3 uGrassTint;
         uniform float uWet;
         uniform float uAfternoon;
+        uniform float uGreenShift;
+        uniform sampler2D tRamp;
+        uniform vec3 uSunDir;
+        uniform vec3 uDayTint;
         varying float vGrass;
         varying vec3 vWPos;
         varying vec3 vWN;
         ${CLOUD_SHADOW_GLSL}
-        ${SNOW_GLSL}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        diffuseColor.rgb *= mix(vec3(1.0), uGrassTint, vGrass);
-        float snowK = snowCover(vWPos, normalize(vWN));
-        if (uAfternoon > 0.001) {
-          float grain = (snNoise(vWPos.xz * 2.4) - 0.5) * 0.09;
-          vec3 afGrass = vec3(diffuseColor.r * 0.72 + 0.02, diffuseColor.g * 0.98 + 0.02, max(diffuseColor.b, diffuseColor.g * 0.58) + 0.03);
-          vec3 afDirt = vec3(diffuseColor.r * 1.18 + 0.08, diffuseColor.g * 1.08 + 0.06, diffuseColor.b * 0.96 + 0.04);
-          diffuseColor.rgb = mix(diffuseColor.rgb, mix(afDirt, afGrass, vGrass) * (1.0 + grain), uAfternoon * (1.0 - snowK) * 0.88);
+        ${SNOW_GLSL}
+        float terrRampY(float idx){ return 1.0 - idx * 0.01 + 0.005; }
+        vec3 rgb2hsvT(vec3 c){
+          vec4 K=vec4(0.0,-1.0/3.0,2.0/3.0,-1.0);
+          vec4 p=mix(vec4(c.bg,K.wz),vec4(c.gb,K.xy),step(c.b,c.g));
+          vec4 q=mix(vec4(p.xyw,c.r),vec4(c.r,p.yzx),step(p.x,c.r));
+          float d=q.x-min(q.w,q.y); float e=1.0e-10;
+          return vec3(abs(q.z+(q.w-q.y)/(6.0*d+e)),d/(q.x+e),q.x);
         }
+        vec3 hsv2rgbT(vec3 c){
+          vec3 rgb=clamp(abs(mod(c.x*6.0+vec3(0.0,4.0,2.0),6.0)-3.0)-1.0,0.0,1.0);
+          return c.z*mix(vec3(1.0),rgb,c.y);
+        }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float gLuma = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+        vec3 dryGrass = vec3(gLuma * 1.18, gLuma * 0.98, gLuma * 0.68);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(dryGrass, diffuseColor.rgb, uGreenShift) * uGrassTint, vGrass);
+        float snowK = snowCover(vWPos, normalize(vWN));
         diffuseColor.rgb = mix(diffuseColor.rgb, ${SNOW_COLOR}, snowK);
-        diffuseColor.rgb *= 1.0 - 0.3 * uWet * (1.0 - snowK);   // 淋湿的地面颜色更深`)
-      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.rgb *= cloudShadow(vWPos.xz, uTime);');
+        diffuseColor.rgb *= 1.0 - 0.3 * uWet * (1.0 - snowK);`)
+      .replace('#include <opaque_fragment>', `
+        #include <opaque_fragment>
+        float shade = cloudShadow(vWPos.xz, uTime);
+        float albL = max(dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)), 0.05);
+        float litL = dot(gl_FragColor.rgb, vec3(0.299, 0.587, 0.114));
+        float castLight = smoothstep(0.18, 0.92, clamp(litL / albL, 0.0, 1.5));
+        float sunDot = clamp(dot(normalize(vWN), normalize(uSunDir)) * 0.5 + 0.5, 0.0, 1.0);
+        float rx = clamp(sunDot * castLight * mix(0.50, 1.0, shade), 0.02, 0.98);
+        vec3 rGrass = mix(texture2D(tRamp, vec2(rx, terrRampY(48.0))).rgb, texture2D(tRamp, vec2(rx, terrRampY(49.0))).rgb, snNoise(vWPos.xz * 0.14));
+        vec3 rDetail = mix(vec3(0.33, 0.56, 0.43), vec3(0.61, 0.76, 0.64), snNoise(vWPos.xz * 0.35 + 4.1));
+        rGrass = mix(rGrass, rDetail * mix(0.55, 1.05, sunDot * castLight), smoothstep(0.55, 0.95, snNoise(vWPos.xz * 0.22)) * 0.35);
+        vec3 rPath = texture2D(tRamp, vec2(rx, terrRampY(50.0))).rgb;
+        vec3 rRoad = mix(rPath, texture2D(tRamp, vec2(rx, terrRampY(56.0))).rgb, 0.35);
+        vec3 afCol = mix(rRoad, rGrass, vGrass);
+        afCol *= clamp(0.86 + (gLuma - 0.35) * 0.42, 0.74, 1.12);
+        afCol *= uDayTint * (1.0 - 0.28 * uWet);
+        float afBlend = uAfternoon * uGreenShift * (1.0 - snowK);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb * mix(vec3(0.74, 0.88, 0.95), vec3(1.0), shade), afCol, afBlend * 0.92);
+        // Summer Afternoon HSV 空气透视（柔化远山饱和度而不糊黄色浓雾）
+        float camDist = length(vWPos - cameraPosition);
+        float hsvFog = clamp((camDist - 55.0) / 280.0, 0.0, 1.0) * (1.0 - snowK);
+        if (hsvFog > 0.001) {
+          vec3 hv = rgb2hsvT(gl_FragColor.rgb);
+          hv.y = mix(hv.y, min(hv.y, 0.32), hsvFog * 0.85);
+          hv.z = mix(hv.z, 0.62, hsvFog * 0.65);
+          gl_FragColor.rgb = hsv2rgbT(hv);
+        }`);
   };
-  material.customProgramCacheKey = () => 'seasonTerrain';
+  material.customProgramCacheKey = () => 'seasonTerrainRamp';
   return material;
 }
 
-// 普通物体（卵石、屋顶等）：朝上的面积雪
+// 普通物体（卵石、屋顶、路面等）：朝上的面积雪，可与 withCloudShadow 等其他 hook 组合
 export function withSnow(material, strength = 1) {
-  material.onBeforeCompile = (shader) => {
+  const prevCompile = material.onBeforeCompile;
+  const prevKey = material.customProgramCacheKey;
+  material.onBeforeCompile = (shader, renderer) => {
+    if (prevCompile && prevCompile !== material.onBeforeCompile) prevCompile.call(material, shader, renderer);
     Object.assign(shader.uniforms, { uSnow: SU.snow, uSnowLine: SU.snowLine });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWN;')
@@ -89,6 +136,6 @@ export function withSnow(material, strength = 1) {
       .replace('#include <color_fragment>', `#include <color_fragment>
         diffuseColor.rgb = mix(diffuseColor.rgb, ${SNOW_COLOR}, snowCover(vWPos, normalize(vWN)) * ${strength.toFixed(2)});`);
   };
-  material.customProgramCacheKey = () => 'snow' + strength;
+  material.customProgramCacheKey = () => (prevKey ? prevKey.call(material) + '_' : '') + 'snow' + strength;
   return material;
 }

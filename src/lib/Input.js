@@ -3,8 +3,8 @@ export class Input {
   constructor(dom) {
     this.keys = new Set();
     this.yaw = 0.95;     // 相机水平角（开场朝向太阳，逆光看稻田）
-    this.pitch = 0.32;   // 相机俯仰角
-    this.dist = 7;       // 相机距离
+    this.pitch = 0.22;   // 相机俯仰角：略低视角呈现开阔晴空与地平线云朵
+    this.dist = 5.6;     // 相机距离：贴近主角的 Summer Afternoon 构图
     this.jumpQueued = false;
     this.stick = { x: 0, y: 0 };
     this.ac = new AbortController();

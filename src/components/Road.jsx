@@ -8,7 +8,9 @@ import { getRoadPath, buildRibbon, ROAD } from '../lib/corridor.js';
 import { LAYOUT } from '../lib/layout.js';
 import { mulberry } from '../lib/palette.js';
 import { withCloudShadow } from '../lib/cloudShadow.js';
-import { toon, swayingInstanced, TOON_GRADIENT } from '../lib/materials.js';
+import { withSnow } from '../lib/seasonShader.js';
+import { swayingInstanced, TOON_GRADIENT } from '../lib/materials.js';
+import { useModelPack } from '../lib/models.js';
 
 // ---------- 柏油路面贴图：一张代表 7 米宽 × 8 米长，沿路重复 ----------
 function asphaltTexture() {
@@ -67,7 +69,7 @@ export function Road() {
   const { geometry, material } = useMemo(() => {
     const half = ROAD.half;
     const geometry = buildRibbon(getRoadPath(), [-half, -half / 2, 0, half / 2, half], { yOffset: 0.04 });
-    const material = withCloudShadow(new THREE.MeshLambertMaterial({ map: asphaltTexture() }));
+    const material = withSnow(withCloudShadow(new THREE.MeshLambertMaterial({ map: asphaltTexture() })), 0.55);
     return { geometry, material };
   }, []);
   // 下雨时路面变深，像是湿透了
@@ -80,31 +82,27 @@ export function Road() {
   );
 }
 
-// 路边的白色里程桩，顶上一截红色反光片
+// 路边的白色里程桩（Blender 建模：切角水泥柱 + 红白反光帽，单个 InstancedMesh 绘制）
+const POST_MAT = withSnow(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: TOON_GRADIENT }), 0.6);
 function RoadPosts() {
   const posts = LAYOUT.posts;
-  const body = useRef(), cap = useRef();
-  const geos = useMemo(() => {
-    const b = new THREE.BoxGeometry(0.12, 0.8, 0.12); b.translate(0, 0.4, 0);
-    const c = new THREE.BoxGeometry(0.125, 0.12, 0.125); c.translate(0, 0.68, 0);
-    return { b, c };
-  }, []);
+  const pack = useModelPack('models/props.glb');
+  const geo = pack?.road_post;
+  const ref = useRef();
   useLayoutEffect(() => {
+    if (!ref.current || !geo) return;
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3(1, 1, 1);
     posts.forEach((pt, i) => {
       m.compose(p.set(pt.x, pt.y - 0.05, pt.z), q.setFromEuler(e.set(0, pt.rot, 0)), s);
-      body.current.setMatrixAt(i, m);
-      cap.current.setMatrixAt(i, m);
+      ref.current.setMatrixAt(i, m);
     });
-    body.current.instanceMatrix.needsUpdate = cap.current.instanceMatrix.needsUpdate = true;
-  }, [posts]);
-  // 插画风格下画面更干净：收起这些细碎的小物件
+    ref.current.instanceMatrix.needsUpdate = true;
+    ref.current.computeBoundingSphere();
+  }, [posts, geo]);
   const clean = useStyle() === 'painterly';
+  if (!geo) return null;
   return (
-    <group visible={!clean}>
-      <instancedMesh ref={body} args={[geos.b, toon('#f1eee6'), posts.length]} castShadow />
-      <instancedMesh ref={cap} args={[geos.c, toon('#c8352b'), posts.length]} />
-    </group>
+    <instancedMesh ref={ref} visible={!clean} args={[geo, POST_MAT, posts.length]} castShadow />
   );
 }
 
@@ -140,28 +138,26 @@ const POPLAR_LEAVES = ['#d6d6d6', '#ffffff', '#c4c4c4', '#ececec'];
 
 export function Poplars() {
   const trees = LAYOUT.poplars;
+  const pack = useModelPack('models/foliage_props.glb');
   const trunks = useRef(), canopy = useRef(), branches = useRef();
-  const { trunkGeo, trunkMat, blobGeo, blobMat, blobCount, branchGeo } = useMemo(() => {
-    const trunkGeo = new THREE.CylinderGeometry(0.11, 0.2, 1, 8, 1);
-    trunkGeo.translate(0, 0.5, 0);
+  const { trunkMat, blobMat, blobCount } = useMemo(() => {
     const bark = barkTexture();
     bark.repeat.set(1, 3);
     const trunkMat = new THREE.MeshToonMaterial({ map: bark, gradientMap: TOON_GRADIENT });
-    const blobGeo = new THREE.IcosahedronGeometry(1, 1);
     const blobMat = swayingInstanced(new THREE.MeshToonMaterial({ gradientMap: TOON_GRADIENT }), 0.09, SU.poplarLeaf);
-    const branchGeo = new THREE.CylinderGeometry(0.025, 0.06, 1, 5);
-    branchGeo.translate(0, 0.5, 0);
-    return { trunkGeo, trunkMat, blobGeo, blobMat, blobCount: trees.length * 7, branchGeo };
+    return { trunkMat, blobMat, blobCount: trees.length * 7 };
   }, [trees]);
 
   // 树冠颜色随季节（秋天金黄）；冬天落光叶子，只剩向上收拢的枝条
   useFrame(() => {
     blobMat.color.copy(SU.poplar);
+    if (!canopy.current) return;
     canopy.current.visible = SU.poplarLeaf.value > 0.02;
     canopy.current.castShadow = SU.poplarLeaf.value > 0.3;
   });
 
   useLayoutEffect(() => {
+    if (!pack || !trunks.current) return;
     const rand = mulberry(9);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
     const p = new THREE.Vector3(), s = new THREE.Vector3(), col = new THREE.Color();
@@ -169,14 +165,12 @@ export function Poplars() {
     trees.forEach((t, i) => {
       m.compose(p.set(t.x, t.y, t.z), q.setFromEuler(e.set((rand() - 0.5) * 0.04, t.rot, (rand() - 0.5) * 0.04)), s.set(1, t.height * 0.82, 1));
       trunks.current.setMatrixAt(i, m);
-      // 白杨的枝条贴着主干向上斜伸
       for (let k = 0; k < 8; k++) {
         const y0 = t.y + t.height * (0.3 + (k / 8) * 0.55);
         const len = t.height * (0.25 - (k / 8) * 0.12) * (0.8 + rand() * 0.4);
         m.compose(p.set(t.x, y0, t.z), q.setFromEuler(e.set(0.28 + rand() * 0.2, (k / 8) * Math.PI * 2 * 2.6 + rand(), 0, 'YXZ')), s.set(1, len, 1));
         branches.current.setMatrixAt(i * 8 + k, m);
       }
-      // 树冠：从树干中段到顶端堆叠 5～7 个拉长的团块，越往上越窄
       const n = 5 + Math.floor(rand() * 3);
       for (let k = 0; k < n; k++) {
         const f = k / (n - 1);
@@ -196,13 +190,14 @@ export function Poplars() {
     trunks.current.instanceMatrix.needsUpdate = canopy.current.instanceMatrix.needsUpdate = true;
     branches.current.instanceMatrix.needsUpdate = true;
     canopy.current.instanceColor.needsUpdate = true;
-  }, [trees]);
+  }, [trees, pack]);
 
+  if (!pack) return null;
   return (
     <>
-      <instancedMesh ref={trunks} args={[trunkGeo, trunkMat, trees.length]} castShadow receiveShadow />
-      <instancedMesh ref={canopy} args={[blobGeo, blobMat, blobCount]} castShadow receiveShadow />
-      <instancedMesh ref={branches} args={[branchGeo, trunkMat, trees.length * 8]} castShadow />
+      <instancedMesh ref={trunks} args={[pack.poplar_trunk, trunkMat, trees.length]} castShadow receiveShadow />
+      <instancedMesh ref={canopy} args={[pack.poplar_blob, blobMat, blobCount]} castShadow receiveShadow />
+      <instancedMesh ref={branches} args={[pack.poplar_branch, trunkMat, trees.length * 8]} castShadow />
     </>
   );
 }

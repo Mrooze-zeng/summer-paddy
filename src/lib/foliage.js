@@ -4,6 +4,7 @@ import { CLOUD_SHADOW_GLSL } from './cloudShadow.js';
 import { SU } from './seasons.js';
 import { WU } from './weather.js';
 import { SY } from './style.js';
+import { getRampTexture } from './ramps.js';
 
 // 稻子和草地共用的叶片着色器：风、阵风稻浪、角色推开、逆光透光
 const vertexShader = /* glsl */`
@@ -25,6 +26,7 @@ const vertexShader = /* glsl */`
   varying float vGust;
   varying float vBack;
   varying float vDepth;
+  varying float vWorldY;
   varying vec2 vXZ;
   #include <fog_pars_vertex>
   void main(){
@@ -66,7 +68,7 @@ const vertexShader = /* glsl */`
     // 黄昏时太阳低，逆光范围更宽、过渡更柔和
     vBack = pow(max(dot(viewDir, uSunDir), 0.0), mix(4.0, 1.8, uGlowMix));
 
-    vT = aT; vHue = aParams.z; vGust = gust; vXZ = world.xz;
+    vT = aT; vHue = aParams.z; vGust = gust; vXZ = world.xz; vWorldY = world.y;
     vec4 mvPosition = viewMatrix * vec4(world, 1.0);
     vDepth = -mvPosition.z;
     gl_Position = projectionMatrix * mvPosition;
@@ -80,12 +82,15 @@ const fragmentShader = /* glsl */`
   uniform float uGlowMix;
   uniform float uStyle;
   uniform float uAfternoon;
+  uniform float uGreenShift;
+  uniform sampler2D tRamp;
   varying vec2 vXZ;
   varying float vT;
   varying float vHue;
   varying float vGust;
   varying float vBack;
   varying float vDepth;
+  varying float vWorldY;
   #include <fog_pars_fragment>
   ${CLOUD_SHADOW_GLSL}
   void main(){
@@ -98,6 +103,11 @@ const fragmentShader = /* glsl */`
     col *= mix(vec3(0.38, 0.52, 0.52), vec3(1.04, 1.02, 0.94), smoothstep(0.0, 0.46, vT));
     col += uGlow * sf * 0.05 * vT;
     col = mix(col, vec3(0.92, 0.94, 0.97), uSnow * smoothstep(0.25, 0.95, vT) * (0.55 + vHue * 0.3)); // 冬天叶尖积雪
+    // 冬天冰面(-0.12)接壤处压暗接触阴影，避免枯稻茬看起来浮在雪面上
+    if (uSnow > 0.05) {
+      float iceContact = mix(0.55, 1.0, smoothstep(-0.14, -0.02, vWorldY));
+      col *= mix(1.0, iceContact, uSnow);
+    }
     // 逆光透光与云影明暗对比（云影下偏冷青）
     float shade = cloudShadow(vXZ, uTime);
     col *= mix(vec3(0.76, 0.90, 0.96), vec3(1.0), shade) * uTint;
@@ -105,9 +115,15 @@ const fragmentShader = /* glsl */`
     float g = tipGlow * (0.6 + vGust * 0.6) * smoothstep(0.5, 6.0, vDepth);
     col *= 1.0 - clamp(g, 0.0, 1.0) * uGlowMix * 0.7;
     col += uGlow * g;
-    if (uAfternoon > 0.001) {
-      vec3 jade = vec3(col.r * 0.74, col.g * 0.98, max(col.b, col.g * 0.52));
-      col = mix(col, jade * 0.86, uAfternoon * (1.0 - 0.65 * uSnow));
+    if (uAfternoon > 0.001 && uGreenShift > 0.001) {
+      float rampID = 58.0 + step(0.75, vHue);
+      float rampY = 1.0 - rampID * 0.01 + 0.005;
+      float rx = clamp(mix(0.28, 0.96, shade * (0.38 + 0.62 * vT)) + vGust * 0.14, 0.05, 0.98);
+      vec3 rCol = texture2D(tRamp, vec2(rx, rampY)).rgb;
+      rCol *= mix(0.84, 1.24, smoothstep(0.0, 0.78, vT));
+      rCol *= (0.90 + vHue * 0.16) * uTint;
+      rCol += uGlow * g * 0.65;
+      col = mix(col, rCol, uAfternoon * uGreenShift * (1.0 - uSnow));
     }
     gl_FragColor = vec4(col, 1.0);
     #include <tonemapping_fragment>
@@ -145,6 +161,8 @@ export function createFoliageMaterial({ stiff = 1, kind = 'rice' } = {}) {
     uWind: WU.wind,
     uStyle: SY.k,
     uAfternoon: SY.a,
+    uGreenShift: SU.greenShift,
+    tRamp: { value: getRampTexture() },
   });
   return material;
 }

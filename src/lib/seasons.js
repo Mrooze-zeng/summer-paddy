@@ -19,7 +19,7 @@ const PRESETS = {
     reeds: { base: '#4a6a2a', mid: '#86ae4e', tip: '#a8cc6a', grow: 0.55, density: 0.85, droop: 0 },  // 新芦苇，还没抽穗
     canopy: ['#a6d66a', '#f6bfd0', '#c4e68a'],   // 嫩绿 + 粉色花树
     poplar: '#a9d46e', leaf: 1, poplarLeaf: 0.8,
-    grassTint: '#f2ffe2', tufts: '#9cc95a',
+    grassTint: '#f2ffe2', tufts: '#8ec452', tuftGrow: 0.72, tuftDensity: 0.85, duckweed: '#88c24a', greenShift: 1,
     snow: 0, snowLine: 48, ice: 0,
     particle: { a: '#ffc2d4', b: '#fff1f5', size: 1.5, fall: 0.35, shape: 1, density: 0.55 },  // 飘落的花瓣
     firefly: 0, flowers: 1, butterflies: 1, dragonflies: 0.3, egrets: 1,
@@ -31,7 +31,7 @@ const PRESETS = {
     reeds: { base: '#43572a', mid: '#7e9a4a', tip: '#e2d3b2', grow: 1, density: 1, droop: 0 },
     canopy: ['#5f9a34', '#78ad42', '#4f8a2e'],
     poplar: '#7fa846', leaf: 1, poplarLeaf: 1,
-    grassTint: '#ffffff', tufts: '#8fb04a',
+    grassTint: '#ffffff', tufts: '#74a246', tuftGrow: 1.0, tuftDensity: 1.0, duckweed: '#6f9e6a', greenShift: 1,
     snow: 0, snowLine: 400, ice: 0,
     particle: { a: '#ffdb99', b: '#fff0cc', size: 1, fall: 0, shape: 0, density: 1 },          // 花粉 / 飞絮
     firefly: 1, flowers: 0.7, butterflies: 1, dragonflies: 1, egrets: 1,
@@ -43,7 +43,7 @@ const PRESETS = {
     reeds: { base: '#7a6a3a', mid: '#bda46a', tip: '#f6eee0', grow: 1.05, density: 1, droop: 0.15 },  // 芦花最白最蓬
     canopy: ['#e0862a', '#c8452a', '#e9c24a'],   // 橙、红、黄
     poplar: '#f0c437', leaf: 0.92, poplarLeaf: 0.9,
-    grassTint: '#f6cf86', tufts: '#b8a256',
+    grassTint: '#f6cf86', tufts: '#b89648', tuftGrow: 0.92, tuftDensity: 0.9, duckweed: '#b59e48', greenShift: 0.08,
     snow: 0, snowLine: 78, ice: 0,
     particle: { a: '#e8862e', b: '#c8452a', size: 1.7, fall: 0.55, shape: 1, density: 0.5 },  // 落叶
     firefly: 0, flowers: 0.22, butterflies: 0.35, dragonflies: 1, egrets: 1,
@@ -55,7 +55,7 @@ const PRESETS = {
     reeds: { base: '#8a7552', mid: '#b9a07a', tip: '#e8dfcf', grow: 0.9, density: 0.8, droop: 0.25 }, // 枯黄的芦苇
     canopy: ['#8a7a5a', '#8a7a5a', '#8a7a5a'],
     poplar: '#9a8a66', leaf: 0, poplarLeaf: 0,    // 落光叶子
-    grassTint: '#c9b896', tufts: '#e6e8ec',
+    grassTint: '#d6c29c', tufts: '#d4b476', tuftGrow: 0.28, tuftDensity: 0.45, duckweed: '#9c9258', greenShift: 0,
     snow: 0.92, snowLine: -40, ice: 1,
     particle: { a: '#ffffff', b: '#eef4ff', size: 1.8, fall: 0.95, shape: 0, density: 1 },     // 雪花
     firefly: 0, flowers: 0, butterflies: 0, dragonflies: 0, egrets: 0,
@@ -74,6 +74,7 @@ export const SU = {
   poplar: new THREE.Color(),
   leaf: num(1), poplarLeaf: num(1),          // 树冠大小（0 = 落光）
   grassTint: col(), tufts: new THREE.Color(),
+  tuftGrow: num(1), tuftDensity: num(1), duckweed: new THREE.Color('#6f9e6a'), greenShift: num(1),
   snow: num(0), snowLine: num(400), ice: num(0),
   particleA: col(), particleB: col(),
   particleSize: num(1), particleFall: num(0), particleFallBoost: num(1), particleFallOffset: num(0), particleShape: num(0), particleDensity: num(1),
@@ -107,6 +108,10 @@ function mix(a, b, t) {
   SU.poplarLeaf.value = ln(a.poplarLeaf, b.poplarLeaf, t);
   lc(SU.grassTint.value, a.grassTint, b.grassTint, t);
   lc(SU.tufts, a.tufts, b.tufts, t);
+  SU.tuftGrow.value = ln(a.tuftGrow, b.tuftGrow, t);
+  SU.tuftDensity.value = ln(a.tuftDensity, b.tuftDensity, t);
+  lc(SU.duckweed, a.duckweed, b.duckweed, t);
+  SU.greenShift.value = ln(a.greenShift, b.greenShift, t);
   SU.snow.value = ln(a.snow, b.snow, t);
   SU.snowLine.value = ln(a.snowLine, b.snowLine, t);
   SU.ice.value = ln(a.ice, b.ice, t);
@@ -143,6 +148,7 @@ function snapshot() {
     rice: f(SU.rice), meadow: f(SU.meadow), reeds: f(SU.reeds),
     canopy: SU.canopy.map(hex), poplar: hex(SU.poplar), leaf: SU.leaf.value, poplarLeaf: SU.poplarLeaf.value,
     grassTint: hex(SU.grassTint.value), tufts: hex(SU.tufts),
+    tuftGrow: SU.tuftGrow.value, tuftDensity: SU.tuftDensity.value, duckweed: hex(SU.duckweed), greenShift: SU.greenShift.value,
     snow: SU.snow.value, snowLine: SU.snowLine.value, ice: SU.ice.value,
     firefly: SEASON.firefly, flowers: SEASON.flowers, butterflies: SEASON.butterflies, dragonflies: SEASON.dragonflies, egrets: SEASON.egrets,
     tint: { ...Object.fromEntries(['zenith', 'horizon', 'fog', 'sunLight', 'hemiSky'].map((k) => [k, hex(SEASON.tint[k])])), sunMul: SEASON.tint.sunMul },

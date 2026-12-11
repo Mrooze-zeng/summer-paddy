@@ -137,7 +137,7 @@ export function Clouds({ count = 28 }) {
       return {
         key: i,
         geometry: buildCloudGeometry(rand),
-        x: Math.cos(ang) * r, y: 95 + rand() * 80, z: Math.sin(ang) * r,
+        x: Math.cos(ang) * r, y: 66 + rand() * 58, z: Math.sin(ang) * r,
         rot: rand() * Math.PI,
         s, sy: 0.8 + rand() * 0.3,
         speed: 1.4 + rand() * 1.2,
@@ -187,7 +187,7 @@ export function Clouds({ count = 28 }) {
       const v = ss(c.rank, c.rank + 0.12, w.cloudCount);
       m.visible = v > 0.01;
       if (!m.visible) return;
-      const s = c.s * w.cloudScale * (0.35 + 0.65 * v) * 1.35;
+      const s = c.s * w.cloudScale * (0.35 + 0.65 * v) * 1.48;
       m.scale.set(s, s * c.sy * w.cloudFlat, s);
       m.position.set(c.x, c.y + w.cloudLower, c.z);
     });

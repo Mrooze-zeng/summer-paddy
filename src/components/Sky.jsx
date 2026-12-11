@@ -22,14 +22,14 @@ const skyFragment = /* glsl */`
   void main(){
     vec3 d = normalize(vDir);
     float h = clamp(d.y, 0.0, 1.0);
-    // 地平线暖杏色 → 浅天蓝 → 天顶蓝，经过中间色避免混出灰紫
-    vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.18, h));
-    col = mix(col, uZenith, smoothstep(0.12, 0.7, h));
-    col = mix(col, uHorizon * 0.95, smoothstep(0.0, -0.15, d.y));
+    // Summer Afternoon 天穹：浅青地平线 → 清澈天蓝 → 碧蓝天顶 + 柔和水青地平过渡带
+    vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.16, h));
+    col = mix(col, uZenith, smoothstep(0.10, 0.58, h));
+    col = mix(col, mix(uHorizon, vec3(0.85, 0.93, 1.0), 0.35), smoothstep(0.06, -0.05, d.y));
     float s = max(dot(d, uSunDir), 0.0);
     float above = smoothstep(-0.02, 0.02, d.y);                     // 地平线以下看不到太阳 / 月亮 / 星星
-    col += uSun * pow(s, 900.0) * 6.0 * above;   // 太阳盘
-    col += uSun * pow(s, 18.0) * 0.45;           // 光晕
+    col += uSun * pow(s, 750.0) * 2.4 * above;   // 太阳盘（日间清透不刺眼溢出）
+    col += uSun * pow(s, 22.0) * 0.28;           // 柔和日光晕
 
     // ---------- 夜空：星星（随机分布、一闪一闪）----------
     if (uStars > 0.001) {

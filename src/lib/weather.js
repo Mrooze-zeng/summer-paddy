@@ -21,7 +21,7 @@ export const WEATHER_LIST = [
 // cloudLower 积云下降的高度（米）；tower 远处积雨云塔（雷雨）；deck 整片云层覆盖度；deckH 云层高度
 const PRESETS = {
   clear:  { overcast: 0,    cloudDark: 0,    sun: 1,    hemi: 1,    fogMix: 0,    fogScale: 1,    rain: 0,    wind: 1,    lightning: 0, streak: 0,   cs: 1,   stars: 1,
-            cloudCount: 0.42, cloudScale: 0.75, cloudFlat: 1,    cloudLower: 0,   tower: 0, deck: 0,    deckH: 150 },
+            cloudCount: 0.58, cloudScale: 1.02, cloudFlat: 0.92, cloudLower: -26, tower: 0, deck: 0,    deckH: 150 },
   cloudy: { overcast: 0.45, cloudDark: 0.25, sun: 0.55, hemi: 1.05, fogMix: 0.2,  fogScale: 0.85, rain: 0,    wind: 1.35, lightning: 0, streak: 0.7, cs: 1.6, stars: 0.3,
             cloudCount: 1,    cloudScale: 1.3,  cloudFlat: 0.9,  cloudLower: -22, tower: 0, deck: 0.55, deckH: 135 },
   rain:   { overcast: 0.85, cloudDark: 0.55, sun: 0.25, hemi: 0.95, fogMix: 0.55, fogScale: 0.45, rain: 0.75, wind: 1.7,  lightning: 0, streak: 1,   cs: 0.3, stars: 0,

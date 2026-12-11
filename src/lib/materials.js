@@ -52,10 +52,10 @@ export const SOFT_GRADIENT = CHAR_RAMP;
 
 // 柔和明暗 + 暖色漫反射补光（暗部不发灰）+ 宽而淡的轮廓光
 const charCache = new Map();
-export function charToon(color, { rim = 0.22, side = THREE.FrontSide } = {}) {
-  const key = `${color}|${rim}|${side}`;
+export function charToon(color, { rim = 0.22, side = THREE.FrontSide, vertexColors = false } = {}) {
+  const key = `${color}|${rim}|${side}|${vertexColors ? 1 : 0}`;
   if (charCache.has(key)) return charCache.get(key);
-  const m = new THREE.MeshToonMaterial({ color, gradientMap: SOFT_GRADIENT, side });
+  const m = new THREE.MeshToonMaterial({ color, gradientMap: SOFT_GRADIENT, side, vertexColors });
   m.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <opaque_fragment>',

@@ -4,14 +4,16 @@ import { FIELD, heightAt, dikeT, outsideField, fbm, smoothstep } from '../lib/wo
 import { mulberry } from '../lib/palette.js';
 import { LAYOUT } from '../lib/layout.js';
 import { withSeasonTerrain } from '../lib/seasonShader.js';
-import { SU, SEASON } from '../lib/seasons.js';
+import { windUniforms } from '../lib/materials.js';
+import { SU } from '../lib/seasons.js';
+import { WU } from '../lib/weather.js';
 import { SY } from '../lib/style.js';
 import { useFrame } from '@react-three/fiber';
 import { roadQuery, riverQuery, ROAD, RIVER } from '../lib/corridor.js';
 import { forestDensity } from '../lib/forest.js';
 
 function buildTerrainGeometry() {
-  const size = 760, seg = 240;
+  const size = 760, seg = 340;
   const geo = new THREE.PlaneGeometry(size, size, seg, seg);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position;
@@ -36,7 +38,7 @@ function buildTerrainGeometry() {
 
   // 顶点分布：稻田（±78 米）内均匀加密到约 0.55 米一格，田埂的圆润截面才能表现出来；
   // 田外间距逐渐放大，到地形边缘约 6 米一格
-  const half = seg / 2, inner = 86, innerSize = 78, outerSegs = half - inner, outerSize = size / 2 - innerSize;
+  const half = seg / 2, inner = 136, innerSize = 78, outerSegs = half - inner, outerSize = size / 2 - innerSize;
   const step0 = innerSize / inner, grow = (outerSize - step0 * outerSegs) / (outerSegs * outerSegs);
   const squeeze = (v) => {
     const j = Math.abs(v) / (size / 2) * half;
@@ -93,22 +95,56 @@ export function Terrain() {
   return <mesh geometry={geometry} material={material} receiveShadow />;
 }
 
-// 田埂上的小草丛
+// 田埂上的小草丛（随四季变色、生长高度、枯萎稀疏、风吹摆动、冬日覆雪）
 export function DikeTufts({ count = 11000 }) {
   const ref = useRef();
-  const material = useMemo(() => new THREE.MeshLambertMaterial({ color: '#8fb04a', side: THREE.DoubleSide }), []);
+  const material = useMemo(() => {
+    const m = new THREE.MeshLambertMaterial({ color: '#8fb04a', side: THREE.DoubleSide });
+    m.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, {
+        uTime: windUniforms.uTime,
+        uWind: WU.wind,
+        uGrow: SU.tuftGrow,
+        uDensity: SU.tuftDensity,
+        uSnow: SU.snow,
+      });
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', `#include <common>
+          uniform float uTime, uWind, uGrow, uDensity;
+          varying float vT;`)
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          float tuftSeed = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453);
+          vT = clamp(transformed.y / 0.35, 0.0, 1.0);
+          if (tuftSeed > uDensity) {
+            transformed = vec3(0.0);
+          } else {
+            transformed.y *= uGrow;
+            float sway = sin(uTime * 2.1 + instanceMatrix[3].x * 0.45 + instanceMatrix[3].z * 0.35) * 0.055 * uWind * uGrow * vT * vT;
+            transformed.x += sway;
+            transformed.z += sway * 0.6;
+          }`);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float uSnow;\nvarying float vT;')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          float baseAO = mix(mix(0.68, 0.84, uSnow), 1.0, smoothstep(0.0, 0.35, vT));
+          diffuseColor.rgb *= baseAO;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.94, 0.97), uSnow * smoothstep(0.28, 0.88, vT));`);
+    };
+    m.customProgramCacheKey = () => 'dikeTuftsSeasonal';
+    return m;
+  }, []);
   const afTuft = useMemo(() => new THREE.Color('#6aa884'), []);
   useFrame(() => {
     material.color.copy(SU.tufts);
-    const af = SY.a.value * (1 - SU.snow.value) * (SEASON.current === 'autumn' ? 0.25 : 1);
-    if (af > 0.001) material.color.lerp(afTuft, af * 0.8);
-  }); // 田埂小草随季节和午后画风变色
+    const af = SY.a.value * SU.greenShift.value;
+    if (af > 0.001) material.color.lerp(afTuft, af * 0.78);
+  });
   const geometry = useMemo(() => {
     // 一小丛草：几片向外散开的细长叶片（比圆锥自然）
     const pos = [];
     const blades = 4;
     for (let i = 0; i < blades; i++) {
-      const a = (i / blades) * Math.PI * 2 + i * 0.7, lean = 0.08 + (i % 3) * 0.04, h = 0.25 + (i % 2) * 0.1, w = 0.028;
+      const a = (i / blades) * Math.PI * 2 + i * 0.7, lean = 0.08 + (i % 3) * 0.04, h = 0.28 + (i % 2) * 0.1, w = 0.028;
       const cx = Math.cos(a), cz = Math.sin(a), px = -cz * w, pz = cx * w;
       pos.push(-px, 0, -pz, px, 0, pz, cx * lean, h, cz * lean);
     }
@@ -126,15 +162,18 @@ export function DikeTufts({ count = 11000 }) {
     for (let tries = 0; n < count && tries < count * 20; tries++) {
       const x = (rand() * 2 - 1) * FIELD.half, z = (rand() * 2 - 1) * FIELD.half;
       const t = dikeT(x, z);
-      if (t > 1.02) continue;
-      // 埂顶小路上少，坡上和水边多；水边的更高、往外倒
-      const edge = smoothstep(0.35, 0.9, t);
-      if (rand() > 0.18 + 0.82 * edge) continue;
-      const lean = 0.3 + edge * 0.5;
+      if (t > 0.86) continue;
+      // 埂顶小路上少，坡上多；坡度边界内收避免草丛悬空在田埂陡边之外
+      const edge = smoothstep(0.32, 0.82, t);
+      if (rand() > 0.20 + 0.80 * edge) continue;
+      const lean = 0.15 + edge * 0.22;
       q.setFromEuler(e.set((rand() - 0.5) * lean, rand() * 6, (rand() - 0.5) * lean));
-      const sc = 0.85 + rand() * 0.9;
-      s.set(sc, sc * (0.8 + edge * 0.9 + rand() * 0.5), sc);
-      p.set(x, heightAt(x, z) - 0.02, z);
+      const sc = 0.85 + rand() * 0.85;
+      s.set(sc, sc * (0.85 + edge * 0.7 + rand() * 0.45), sc);
+      // 下沉 5.5cm 并与周围最小地面采样取低值，确保在倾斜或曲面地形上始终扎根地面不悬空
+      const hC = heightAt(x, z);
+      const hMin = Math.min(hC, heightAt(x + 0.12, z), heightAt(x - 0.12, z), heightAt(x, z + 0.12), heightAt(x, z - 0.12));
+      p.set(x, hMin - 0.05, z);
       ref.current.setMatrixAt(n, m.compose(p, q, s));
       const tone = 0.88 + rand() * 0.4;
       ref.current.setColorAt(n++, col.setRGB(tone, tone * (0.95 + rand() * 0.1), tone * 0.9));

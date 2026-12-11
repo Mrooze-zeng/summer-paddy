@@ -4,33 +4,38 @@ import * as THREE from 'three';
 import { FIELD, heightAt, dikeFactor, dikeDistance, outsideField } from '../lib/world.js';
 import { mulberry, sunDir, TOD } from '../lib/palette.js';
 import { SU, SEASON } from '../lib/seasons.js';
+import { SY } from '../lib/style.js';
 import { WEATHER } from '../lib/weather.js';
 import { LAYOUT } from '../lib/layout.js';
 import { toon } from '../lib/materials.js';
 import { corridorClearance } from '../lib/corridor.js';
 import { store } from '../store.js';
+import { TOON_GRADIENT } from '../lib/materials.js';
+import { withSnow } from '../lib/seasonShader.js';
+import { useModelPack } from '../lib/models.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
 const _s = new THREE.Vector3(), _p = new THREE.Vector3(), _c = new THREE.Color();
 
-// ---------- 野花：田埂和田边草地上的小白花、黄花、紫花 ----------
+// ---------- 野花：Blender 建模六瓣花冠 + 带叶花茎 ----------
 export function Wildflowers({ count = 2400 }) {
-  const heads = useRef(), stems = useRef();
+  const pack = useModelPack('models/foliage_props.glb');
+  const heads = useRef(), stems = useRef(), stemMat = useRef();
   const placed = useRef(0);
-  // 季节：春天开满、夏天七成、秋天零星、冬天没有（实例本身是随机顺序，取前 N 个即均匀变少）
+  const afStem = useMemo(() => new THREE.Color('#669b74'), []);
   useFrame(() => {
+    if (!heads.current || !stems.current) return;
     const n = Math.floor(placed.current * SEASON.flowers);
     if (heads.current.count !== n) heads.current.count = stems.current.count = n;
+    if (stemMat.current) {
+      stemMat.current.color.copy(SU.meadow.uMid.value);
+      const af = SY.a.value * SU.greenShift.value;
+      if (af > 0.001) stemMat.current.color.lerp(afStem, af * 0.72);
+    }
   });
-  const geos = useMemo(() => {
-    const head = new THREE.IcosahedronGeometry(0.068, 0);
-    head.scale(1, 0.55, 1);
-    const stem = new THREE.CylinderGeometry(0.006, 0.008, 1, 3);
-    stem.translate(0, 0.5, 0);
-    return { head, stem };
-  }, []);
 
   useLayoutEffect(() => {
+    if (!pack || !heads.current || !stems.current) return;
     const rand = mulberry(5150);
     const palette = ['#fffdf4', '#fffdf4', '#ffe27a', '#f6c14f', '#c9a8ee', '#f4a7b9'];
     let n = 0;
@@ -46,13 +51,13 @@ export function Wildflowers({ count = 2400 }) {
         x = Math.cos(a) * r * 1.2; z = Math.sin(a) * r * 1.2;
         if (outsideField(x, z) < 0.8 || corridorClearance(x, z) < 1.8) continue;
       }
-      // 成簇分布
       if (Math.sin(x * 0.7) * Math.cos(z * 0.6) + rand() * 0.8 < 0.35) continue;
       const h = 0.18 + rand() * 0.25;
       const y = heightAt(x, z) - 0.02;
-      _q.setFromEuler(_e.set((rand() - 0.5) * 0.3, 0, (rand() - 0.5) * 0.3));
+      const tiltX = (rand() - 0.5) * 0.3, tiltZ = (rand() - 0.5) * 0.3, yaw = rand() * 6;
+      _q.setFromEuler(_e.set(tiltX, yaw, tiltZ));
       stems.current.setMatrixAt(n, _m.compose(_p.set(x, y, z), _q, _s.set(1, h, 1)));
-      const sc = 0.7 + rand() * 0.7;
+      const sc = 0.75 + rand() * 0.7;
       heads.current.setMatrixAt(n, _m.compose(_p.set(x, y + h, z), _q, _s.set(sc, sc, sc)));
       heads.current.setColorAt(n, _c.set(palette[Math.floor(rand() * palette.length)]));
       n++;
@@ -61,29 +66,27 @@ export function Wildflowers({ count = 2400 }) {
     heads.current.count = stems.current.count = Math.floor(n * SEASON.flowers);
     heads.current.instanceMatrix.needsUpdate = stems.current.instanceMatrix.needsUpdate = true;
     heads.current.instanceColor.needsUpdate = true;
-  }, [count]);
+  }, [count, pack]);
 
+  if (!pack) return null;
   return (
     <group>
-      <instancedMesh ref={stems} args={[geos.stem, undefined, count]}>
-        <meshLambertMaterial color="#5f8a30" />
+      <instancedMesh ref={stems} args={[pack.wildflower_stem, undefined, count]}>
+        <meshLambertMaterial ref={stemMat} color="#5f8a30" />
       </instancedMesh>
-      <instancedMesh ref={heads} args={[geos.head, undefined, count]}>
-        <meshLambertMaterial emissive="#ffffff" emissiveIntensity={0.12} />
+      <instancedMesh ref={heads} args={[pack.wildflower_head, undefined, count]}>
+        <meshLambertMaterial emissive="#ffffff" emissiveIntensity={0.12} vertexColors />
       </instancedMesh>
     </group>
   );
 }
 
-// ---------- 浮萍：贴着田埂边缘漂在水面上 ----------
+// ---------- 浮萍：Blender 三叶簇浮在水面（随季节变色，冬天冰封隐藏）----------
 export function Duckweed({ count = 4500 }) {
-  const ref = useRef();
-  const geo = useMemo(() => {
-    const g = new THREE.CircleGeometry(0.075, 5);
-    g.rotateX(-Math.PI / 2);
-    return g;
-  }, []);
+  const pack = useModelPack('models/foliage_props.glb');
+  const ref = useRef(), mat = useRef();
   useLayoutEffect(() => {
+    if (!pack || !ref.current) return;
     const rand = mulberry(808);
     let n = 0;
     for (let tries = 0; n < count && tries < count * 20; tries++) {
@@ -91,19 +94,24 @@ export function Duckweed({ count = 4500 }) {
       const d = dikeDistance(x, z);
       if (d < FIELD.dike + 0.05 || d > FIELD.dike + 0.4 + rand() * 0.8) continue;
       _q.setFromEuler(_e.set(0, rand() * 6, 0));
-      const sc = 0.5 + rand() * 1.2;
+      const sc = 0.65 + rand() * 1.2;
       ref.current.setMatrixAt(n, _m.compose(_p.set(x, FIELD.water + 0.012, z), _q, _s.set(sc, 1, sc)));
-      ref.current.setColorAt(n, _c.set(rand() < 0.8 ? '#7fae3a' : '#a7c44f'));
+      ref.current.setColorAt(n, _c.set(rand() < 0.8 ? '#94bd62' : '#b7d478'));
       n++;
     }
     ref.current.count = n;
     ref.current.instanceMatrix.needsUpdate = true;
     ref.current.instanceColor.needsUpdate = true;
-  }, [count]);
-  useFrame(() => { ref.current.visible = SU.ice.value < 0.5; }); // 冬天水面结冰，看不到浮萍
+  }, [count, pack]);
+  useFrame(() => {
+    if (!ref.current) return;
+    ref.current.visible = SU.ice.value < 0.5;
+    if (mat.current) mat.current.color.copy(SU.duckweed);
+  });
+  if (!pack) return null;
   return (
-    <instancedMesh ref={ref} args={[geo, undefined, count]}>
-      <meshLambertMaterial />
+    <instancedMesh ref={ref} args={[pack.duckweed_cluster, undefined, count]}>
+      <meshLambertMaterial ref={mat} />
     </instancedMesh>
   );
 }
@@ -209,44 +217,33 @@ export function Pollen({ count = 1200, box = 36 }) {
     material.uniforms.uCenter.value.set(p.x, centerY.current, p.z);
     material.uniforms.uPixel.value = gl.getPixelRatio();
     const rain = WEATHER.p.rain;
-    const snowing = SEASON.current === 'winter';
-    // 萤火虫：傍晚到夜里出现（夏天），下雨就躲起来
-    material.uniforms.uDusk.value = TOD.firefly * SEASON.firefly * (1 - Math.min(1, rain * 1.5)) * (snowing ? 0 : 1);
-    // 雨把花瓣、花粉、落叶都打下来了；冬天的“雨”就是更大的雪
-    material.uniforms.uWeatherMul.value = snowing ? 1 : 1 - Math.min(1, rain * 1.4);
-    material.uniforms.uSizeMul.value = snowing ? 1 + rain * 0.5 : 1;
-    SU.particleFallBoost.value = snowing ? 1 + rain * 1.6 : 1;
+    const isWinter = SEASON.current === 'winter';
+    // 萤火虫：傍晚到夜里出现（夏天），下雨或冬天就躲起来
+    material.uniforms.uDusk.value = TOD.firefly * SEASON.firefly * (1 - Math.min(1, rain * 1.5)) * (isWinter ? 0 : 1);
+    // 冬天只有切到「雪 / 暴雪」（rain > 0）才飘雪；晴天 / 多云 / 雾天不飘雪
+    material.uniforms.uWeatherMul.value = isWinter ? Math.min(1, rain * 1.15) : 1 - Math.min(1, rain * 1.4);
+    material.uniforms.uSizeMul.value = isWinter ? 0.9 + rain * 0.45 : 1;
+    SU.particleFallBoost.value = isWinter ? 0.8 + rain * 1.8 : 1;
   });
 
   return <points geometry={geometry} material={material} frustumCulled={false} />;
 }
 
-// ---------- 靠在大树下的旧自行车 ----------
+// ---------- 靠在大树下的旧自行车（Blender 建模：车架辐条车筐与铃铛）----------
+const BIKE_MAT = withSnow(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: TOON_GRADIENT }), 0.5);
 export function Bicycle() {
+  const pack = useModelPack('models/props.glb');
   const { x, z } = LAYOUT.bigTree;
   const bx = x + 1.6, bz = z + 1.1;
-  const frame = toon('#3f7f7a'), tire = toon('#2c2622'), metal = toon('#bdb6a8'), seat = toon('#5a3a26'), basket = toon('#c99a58');
-  const tube = (len, pos, rotZ) => (
-    <mesh material={frame} position={pos} rotation-z={rotZ} castShadow>
-      <cylinderGeometry args={[0.022, 0.022, len, 6]} />
-    </mesh>
-  );
+  if (!pack) return null;
   return (
-    <group position={[bx, heightAt(bx, bz), bz]} rotation={[0, 0.7, -0.22]}>
-      {[-0.52, 0.52].map((wx) => (
-        <group key={wx} position={[wx, 0.34, 0]}>
-          <mesh material={tire} castShadow><torusGeometry args={[0.32, 0.025, 6, 28]} /></mesh>
-          <mesh material={metal}><torusGeometry args={[0.03, 0.02, 4, 8]} /></mesh>
-        </group>
-      ))}
-      {tube(0.62, [-0.2, 0.52, 0], 1.1)}
-      {tube(0.6, [0.18, 0.5, 0], -1.0)}
-      {tube(0.55, [0.02, 0.76, 0], Math.PI / 2)}
-      {tube(0.5, [0.45, 0.6, 0], 0.35)}
-      {tube(0.42, [-0.42, 0.52, 0], -0.7)}
-      <mesh material={seat} position={[-0.1, 0.92, 0]} castShadow><boxGeometry args={[0.2, 0.05, 0.1]} /></mesh>
-      <mesh material={metal} position={[0.5, 0.92, 0]} rotation-x={Math.PI / 2}><cylinderGeometry args={[0.015, 0.015, 0.5, 6]} /></mesh>
-      <mesh material={basket} position={[0.66, 0.78, 0]} castShadow><boxGeometry args={[0.24, 0.18, 0.3]} /></mesh>
-    </group>
+    <mesh
+      position={[bx, heightAt(bx, bz), bz]}
+      rotation={[0, 0.7, -0.22]}
+      geometry={pack.bicycle}
+      material={BIKE_MAT}
+      castShadow
+      receiveShadow
+    />
   );
 }

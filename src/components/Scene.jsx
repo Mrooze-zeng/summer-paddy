@@ -25,6 +25,9 @@ import { Effects, EffectsLite } from './Effects.jsx';
 import { AdaptiveResolution } from './AdaptiveResolution.jsx';
 import { Stats } from './dev/Stats.jsx';
 import { PARAMS, isOff } from '../lib/params.js';
+import { preloadModelPacks } from '../lib/models.js';
+
+preloadModelPacks();
 
 // 调试：URL 加 ?off=fx,bloom,pollen,butterflies,meadow,flowers,dragonflies 可以关闭对应图层（排查性能时用）
 
@@ -50,15 +53,15 @@ export function Scene({ season, onRiceCount, quality = 'high', dpr = 1, onDpr })
     stepTimeOfDay(Math.min(dt, 0.1));
     // 午后风格：拉大阳光与冷色天光比（冷青阴影 + 暖奶油受光），呈现清透立体质感
     sun.current.color.copy(PALETTE.sunLight);
-    sun.current.intensity = TOD.sunIntensity * (1 - 0.30 * (1 - 0.42 * TOD.night));
-    sun.current.shadow.radius = 1.6;
+    sun.current.intensity = TOD.sunIntensity * 0.85;
+    sun.current.shadow.radius = 2.0;
     hemi.current.color.copy(PALETTE.hemiSky);
     hemi.current.groundColor.copy(PALETTE.hemiGround);
-    hemi.current.intensity = TOD.hemiIntensity * (1 - 0.40 * (1 - 0.45 * TOD.night));
+    hemi.current.intensity = TOD.hemiIntensity * 0.72;
     if (scene.fog) {
       scene.fog.color.copy(PALETTE.fog);
-      scene.fog.near = TOD.fogNear * 1.45;
-      scene.fog.far = TOD.fogFar * 1.35;
+      scene.fog.near = TOD.fogNear * 1.9;
+      scene.fog.far = TOD.fogFar * 1.6;
     }
   });
 
@@ -73,16 +76,16 @@ export function Scene({ season, onRiceCount, quality = 'high', dpr = 1, onDpr })
         color={PALETTE.sunLight}
         intensity={TOD.sunIntensity}
         castShadow
-        shadow-mapSize={high ? [1024, 1024] : [768, 768]}
-        shadow-camera-left={-22}
-        shadow-camera-right={22}
-        shadow-camera-top={22}
-        shadow-camera-bottom={-22}
+        shadow-mapSize={high ? [2048, 2048] : [1024, 1024]}
+        shadow-camera-left={-16}
+        shadow-camera-right={16}
+        shadow-camera-top={16}
+        shadow-camera-bottom={-16}
         shadow-camera-near={1}
-        shadow-camera-far={170}
-        shadow-bias={-0.0008}
-        shadow-normalBias={0.04}
-        shadow-radius={4}
+        shadow-camera-far={160}
+        shadow-bias={-0.0005}
+        shadow-normalBias={0.03}
+        shadow-radius={2}
       />
 
       {/* 天空与远景 */}

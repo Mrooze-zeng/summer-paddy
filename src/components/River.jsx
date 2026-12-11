@@ -11,6 +11,7 @@ import { SU } from '../lib/seasons.js';
 import { WU } from '../lib/weather.js';
 import { withSnow } from '../lib/seasonShader.js';
 import { SY } from '../lib/style.js';
+import { useModelPack } from '../lib/models.js';
 
 // ---------- 河水：顺流移动的波纹、天空倒影、岸边白沫，浅处能看见河底卵石 ----------
 const vertexShader = /* glsl */`
@@ -55,13 +56,13 @@ const fragmentShader = /* glsl */`
     float fres = pow(1.0 - max(dot(N, V), 0.0), 3.0);
     vec3 sky = mix(uHorizon, uMid, smoothstep(0.0, 0.18, R.y));
     sky = mix(sky, uZenith, smoothstep(0.12, 0.7, R.y));
-    vec3 deep = uMud * vec3(0.8, 1.05, 1.0);
-    vec3 col = mix(deep, sky * mix(vec3(1.0, 0.96, 0.9), vec3(0.96, 0.99, 1.0), uAfternoon), 0.28 + fres * 0.62);
+    vec3 deep = uMud * vec3(0.85, 1.02, 1.06);
+    vec3 col = mix(deep, sky * mix(vec3(1.0, 0.96, 0.9), vec3(0.92, 0.98, 1.0), uAfternoon), 0.28 + fres * 0.58);
     float shade = cloudShadow(vWorld.xz, uTime);
-    col *= mix(1.0, shade, 0.6);
-    float waveGlint = smoothstep(1.08, 1.28, a) * (1.0 - uIce);
-    col += vec3(0.95, 0.98, 1.0) * waveGlint * 0.35 * uAfternoon * shade;
-    col += uSun * pow(max(dot(R, uSunDir), 0.0), 160.0) * mix(2.6, 0.45, uAfternoon) * smoothstep(0.8, 1.0, shade);
+    col *= mix(1.0, shade, 0.55);
+    float waveGlint = smoothstep(1.10, 1.30, a) * (1.0 - uIce);
+    col += vec3(0.95, 0.98, 1.0) * waveGlint * 0.22 * uAfternoon * shade;
+    col += uSun * pow(max(dot(R, uSunDir), 0.0), 160.0) * mix(2.4, 0.32, uAfternoon) * smoothstep(0.8, 1.0, shade);
     // 岸边的细碎白沫
     float edge = 1.0 - abs(vUv.x * 2.0 - 1.0);
     float foam = smoothstep(0.16, 0.02, edge) * smoothstep(0.45, 0.75, n(vec2(vUv.x * 30.0, vUv.y * 2.0 - uTime * 1.5)));
@@ -148,14 +149,15 @@ function* riverSamples(rand, perMeter, maxR, dMin, dMax) {
   }
 }
 
-// ---------- 鹅卵石河沿 ----------
+// ---------- 鹅卵石河沿（Blender 有机鹅卵石几何 + 冬天积雪）----------
 const PEBBLE_COLORS = ['#b9b3a5', '#a49c8c', '#cfc8b8', '#8e8a80', '#c2ab8e', '#9fa3a0', '#d8d2c4'];
 
 export function Pebbles({ max = 7000 }) {
+  const pack = useModelPack('models/foliage_props.glb');
   const ref = useRef();
-  const geo = useMemo(() => new THREE.OctahedronGeometry(1, 0), []);
-  const pebbleMat = useMemo(() => withSnow(new THREE.MeshLambertMaterial(), 0.8), []); // 冬天石头顶上积雪
+  const pebbleMat = useMemo(() => withSnow(new THREE.MeshLambertMaterial(), 0.8), []);
   useLayoutEffect(() => {
+    if (!pack || !ref.current) return;
     const rand = mulberry(4040);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
     const p = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color();
@@ -163,7 +165,7 @@ export function Pebbles({ max = 7000 }) {
     for (const pt of riverSamples(rand, 7, 300, RIVER.half - 1.0, RIVER.half + 2.3)) {
       if (n >= max) break;
       if (roadQuery(pt.x, pt.z).d < ROAD.half + 0.5) continue;
-      const r = 0.07 + Math.pow(rand(), 2.5) * 0.28;   // 大多是小石子，偶尔几块大的
+      const r = 0.07 + Math.pow(rand(), 2.5) * 0.28;
       q.setFromEuler(e.set((rand() - 0.5) * 0.3, rand() * 6, (rand() - 0.5) * 0.3));
       s.set(r * (1 + rand() * 0.5), r * (0.4 + rand() * 0.25), r);
       p.set(pt.x, heightAt(pt.x, pt.z) + s.y * 0.35, pt.z);
@@ -174,9 +176,10 @@ export function Pebbles({ max = 7000 }) {
     ref.current.count = n;
     ref.current.instanceMatrix.needsUpdate = true;
     ref.current.instanceColor.needsUpdate = true;
-  }, [max]);
+  }, [max, pack]);
+  if (!pack) return null;
   return (
-    <instancedMesh ref={ref} args={[geo, pebbleMat, max]} receiveShadow castShadow={false} />
+    <instancedMesh ref={ref} args={[pack.pebble, pebbleMat, max]} receiveShadow castShadow={false} />
   );
 }
 

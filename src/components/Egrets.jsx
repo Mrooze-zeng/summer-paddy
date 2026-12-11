@@ -4,87 +4,26 @@ import * as THREE from 'three';
 import { FIELD, heightAt, dikeFactor } from '../lib/world.js';
 import { getRiverPath, RIVER } from '../lib/corridor.js';
 import { charToon, outlineFor } from '../lib/materials.js';
-import { mulberry } from '../lib/palette.js';
+import { mulberry, TOD } from '../lib/palette.js';
 import { store } from '../store.js';
 import { SEASON } from '../lib/seasons.js';
 import { WEATHER } from '../lib/weather.js';
-import { TOD } from '../lib/palette.js';
+import { useModelPack } from '../lib/models.js';
 
-// 白鹭：几只站在河边浅水和水田里，人走近会飞走；另外隔一阵会有一两只从头顶飞过。
-// 造型用柔和明暗 + 浅色描边；所有动作（转头、啄食、收翅、转弯）都是缓动过渡，避免僵硬。
+// 白鹭（Blender 雕塑感分段模型）：几只站在河边浅水和水田里，人走近会飞走；另外隔一阵会有一两只从头顶飞过。
 
-const WHITE = '#fbfaf6', BEAK = '#e8b23a', LEG = '#2f2925';
-
-// 翅膀：外形带几根分开的飞羽，展向略微下弯、弦向有弧度，不像一张平板
-function wingGeometry(span, chord, fingers) {
-  const s = new THREE.Shape();
-  s.moveTo(0, chord * 0.55);
-  s.bezierCurveTo(span * 0.35, chord * 0.75, span * 0.75, chord * 0.6, span, chord * 0.2);
-  const step = chord * 0.7 / fingers;
-  for (let f = 0; f < fingers; f++) {
-    const y = chord * 0.2 - step * f;
-    s.lineTo(span * (0.98 - f * 0.05), y - step * 0.5);
-    s.lineTo(span * (0.88 - f * 0.06), y - step);
-  }
-  s.bezierCurveTo(span * 0.6, -chord * 0.55, span * 0.25, -chord * 0.4, 0, -chord * 0.45);
-  const g = new THREE.ShapeGeometry(s, 10);
-  g.rotateX(-Math.PI / 2);
-  const p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), z = p.getZ(i);
-    const u = x / span, v = z / chord;
-    p.setY(i, -0.12 * span * u * u + 0.05 * chord * (1 - v * v * 4)); // 下弯 + 弦向弧度
-  }
-  g.computeVertexNormals();
-  return g;
-}
-
-function useEgretGeometry() {
-  return useMemo(() => {
-    // 身体：前圆后尖的水滴形
-    const body = new THREE.SphereGeometry(1, 24, 18);
-    const bp = body.attributes.position;
-    for (let i = 0; i < bp.count; i++) {
-      const z = bp.getZ(i);
-      const taper = z < 0 ? 1 + z * 0.55 : 1 - z * z * 0.1;
-      bp.setXYZ(i, bp.getX(i) * 0.1 * taper, bp.getY(i) * 0.1 * taper + (z < 0 ? -z * 0.02 : 0), z * 0.23);
-    }
-    body.computeVertexNormals();
-    const seg = (r0, r1, len) => {
-      const c = new THREE.CylinderGeometry(r1, r0, len, 10, 1, true);
-      c.translate(0, len / 2, 0);
-      return c;
-    };
-    return {
-      body,
-      neck: [seg(0.03, 0.026, 0.12), seg(0.026, 0.022, 0.12), seg(0.022, 0.019, 0.11)],
-      joint: [0.03, 0.026, 0.022].map((r) => new THREE.SphereGeometry(r, 10, 8)),
-      head: (() => { const g = new THREE.SphereGeometry(0.045, 14, 12); g.scale(1, 0.9, 1.2); return g; })(),
-      beak: (() => { const g = new THREE.ConeGeometry(0.013, 0.15, 8); g.rotateX(Math.PI / 2); g.translate(0, -0.005, 0.11); return g; })(),
-      leg: (() => { const g = new THREE.CylinderGeometry(0.008, 0.01, 0.55, 6); g.translate(0, -0.275, 0); return g; })(),
-      foot: new THREE.BoxGeometry(0.08, 0.008, 0.1),
-      tail: (() => { const g = new THREE.ConeGeometry(0.06, 0.16, 10); g.rotateX(-Math.PI / 2); g.scale(1, 0.45, 1); return g; })(),
-      wing: wingGeometry(0.5, 0.32, 1),
-      tip: wingGeometry(0.46, 0.24, 4),
-    };
-  }, []);
-}
-
-const Egret = forwardRef(function Egret({ g }, ref) {
+const Egret = forwardRef(function Egret({ pack }, ref) {
   const root = useRef(), body = useRef(), legs = useRef(), head = useRef();
   const neck = [useRef(), useRef(), useRef()];
   const wingL = useRef(), wingR = useRef(), tipL = useRef(), tipR = useRef();
-  const white = charToon(WHITE, { rim: 0.18 }), whiteDS = charToon(WHITE, { rim: 0.1, side: THREE.DoubleSide });
-  const beak = charToon(BEAK, { rim: 0 }), leg = charToon(LEG, { rim: 0 });
-  const line = outlineFor('#c9cfd8', 0.005);   // 白鹭用很浅的灰蓝描边，只勾一下轮廓
+  const bodyMat = charToon('#ffffff', { rim: 0.18, vertexColors: true });
+  const wingMat = charToon('#ffffff', { rim: 0.10, side: THREE.DoubleSide, vertexColors: true });
+  const line = outlineFor('#c9cfd8', 0.005);
 
-  // 姿势参数（都已在外部缓动过）：
-  // fly 0 = 站立 / 1 = 飞行；wing / tip 翅膀内段、外段角度；peck 啄食 0..1；look 转头；sway 颈部轻摆
   useImperativeHandle(ref, () => ({
     root: root.current,
     pose({ fly, wing, tip, peck, look, sway }) {
       const stand = 1 - fly;
-      // 脖子三节：站立时 S 形竖起，啄食时向前下探；飞行时缩成 S 贴在胸前
       const j0 = stand * (0.35 + peck * 1.1 + sway * 0.06) + fly * -1.0;
       const j1 = stand * (-0.9 + peck * 0.5 - sway * 0.08) + fly * 2.1;
       const j2 = stand * (0.55 + peck * 0.2) + fly * -0.5;
@@ -93,11 +32,10 @@ const Egret = forwardRef(function Egret({ g }, ref) {
       neck[2].current.rotation.x = j2;
       neck[0].current.rotation.y = look * stand * 0.6;
       neck[2].current.rotation.y = look * stand * 0.4;
-      head.current.rotation.x = -(j0 + j1 + j2) + stand * peck * 0.6;   // 头基本保持水平，啄食时喙朝下
+      head.current.rotation.x = -(j0 + j1 + j2) + stand * peck * 0.6;
       body.current.rotation.x = stand * (-0.32 + peck * 0.22) + fly * 0.04;
-      legs.current.rotation.x = fly * 1.45;                               // 飞行时长腿向后伸直
+      legs.current.rotation.x = fly * 1.45;
       legs.current.rotation.z = 0;
-      // 翅膀：站立时收拢贴在背上（向后折、缩小），飞行时展开拍动
       for (const [w, t, sgn] of [[wingR, tipR, 1], [wingL, tipL, 1]]) {
         w.current.rotation.set(0, stand * 1.35, stand * -0.25 + fly * wing * sgn);
         w.current.scale.setScalar(0.55 + 0.45 * fly);
@@ -118,45 +56,35 @@ const Egret = forwardRef(function Egret({ g }, ref) {
     <group ref={root} scale={1.35} rotation-order="YXZ">
       <group position={[0, 0.58, 0]}>
         <group ref={body}>
-          {part(g.body, white, {}, true)}
-          {part(g.tail, white, { position: [0, 0.0, -0.24] })}
-          {/* 脖子（三节，关节处有球体衔接，弯曲时是一条顺滑的 S 线）和头 */}
+          {part(pack.egret_body, bodyMat, {}, true)}
+          {/* 脖子三段 + 冠羽与长喙头部 */}
           <group ref={neck[0]} position={[0, 0.04, 0.16]}>
-            {part(g.joint[0], white, {})}
-            {part(g.neck[0], white, {}, true)}
+            {part(pack.egret_neck_0, bodyMat, {}, true)}
             <group ref={neck[1]} position={[0, 0.12, 0]}>
-              {part(g.joint[1], white, {})}
-              {part(g.neck[1], white, {}, true)}
+              {part(pack.egret_neck_1, bodyMat, {}, true)}
               <group ref={neck[2]} position={[0, 0.12, 0]}>
-                {part(g.joint[2], white, {})}
-                {part(g.neck[2], white, {}, true)}
-                <group ref={head} position={[0, 0.12, 0.01]}>
-                  {part(g.head, white, {}, true)}
-                  {part(g.beak, beak, {})}
+                {part(pack.egret_neck_2, bodyMat, {}, true)}
+                <group ref={head} position={[0, 0.11, 0.01]}>
+                  {part(pack.egret_head, bodyMat, {}, true)}
                 </group>
               </group>
             </group>
           </group>
-          {/* 翅膀：内段 + 外段（外段拍动略有滞后） */}
+          {/* 翅膀：内段 + 外段飞羽 */}
           <group ref={wingR} position={[0.06, 0.035, 0.02]}>
-            {part(g.wing, whiteDS, {})}
-            <group ref={tipR} position={[0.49, -0.03, -0.02]}>{part(g.tip, whiteDS, {})}</group>
+            {part(pack.egret_wing, wingMat, {})}
+            <group ref={tipR} position={[0.49, -0.048, 0.0]}>{part(pack.egret_tip, wingMat, {})}</group>
           </group>
           <group scale-x={-1}>
             <group ref={wingL} position={[0.06, 0.035, 0.02]}>
-              {part(g.wing, whiteDS, {})}
-              <group ref={tipL} position={[0.49, -0.03, -0.02]}>{part(g.tip, whiteDS, {})}</group>
+              {part(pack.egret_wing, wingMat, {})}
+              <group ref={tipL} position={[0.49, -0.048, 0.0]}>{part(pack.egret_tip, wingMat, {})}</group>
             </group>
           </group>
         </group>
-        {/* 细长的黑腿 */}
+        {/* 细长涉水腿与三趾 */}
         <group ref={legs} position={[0, -0.02, -0.02]}>
-          {[-0.035, 0.035].map((x) => (
-            <group key={x} position={[x, 0, 0]}>
-              {part(g.leg, leg, {})}
-              {part(g.foot, leg, { position: [0, -0.55, 0.02] })}
-            </group>
-          ))}
+          {part(pack.egret_legs, bodyMat, {})}
         </group>
       </group>
     </group>
@@ -191,7 +119,7 @@ const STANDING = 3, FLYERS = 2;
 const lerpAngle = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
 
 export function Egrets() {
-  const g = useEgretGeometry();
+  const pack = useModelPack('models/creatures.glb');
   const refs = useRef([]);
   const spots = useMemo(buildSpots, []);
   const birds = useMemo(() => {
@@ -252,7 +180,7 @@ export function Egrets() {
 
     birds.forEach((b, i) => {
       const r = refs.current[i];
-      if (!r) return;
+      if (!r || !r.root) return;
       r.root.visible = present && b.mode !== 'hidden';
       if (!present || b.mode === 'hidden') return;
       const now = clock.current + i * 3.1;
@@ -334,5 +262,6 @@ export function Egrets() {
     });
   });
 
-  return birds.map((_, i) => <Egret key={i} g={g} ref={(el) => (refs.current[i] = el)} />);
+  if (!pack) return null;
+  return birds.map((_, i) => <Egret key={i} pack={pack} ref={(el) => (refs.current[i] = el)} />);
 }

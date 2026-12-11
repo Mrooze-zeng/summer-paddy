@@ -81,7 +81,6 @@ const afternoonLUTShader = /* glsl */`
   }
   void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
     vec3 c = max(inputColor.rgb, vec3(0.0));
-    c = c / (1.0 + 0.08 * max(c - 0.94, vec3(0.0)));
     float intensity = uLUTLoaded * mix(1.0, 0.45, uNight);
     outputColor = vec4(apply3DLUTTetrahedral(c, tLUT, uLUTSize, intensity), inputColor.a);
   }`;
@@ -123,11 +122,12 @@ export function EffectsLite() {
 export function Effects() {
   const bloom = useRef();
   useFrame(() => {
-    if (bloom.current) bloom.current.intensity = Math.max(0.05, TOD.bloom * 0.45);
+    // Summer Afternoon 日间保持无 Bloom 锐利通透，仅黄昏与夜晚火光微亮
+    if (bloom.current) bloom.current.intensity = Math.max(0.0, TOD.night * 0.36 + TOD.glowMix.value * 0.16);
   });
   return (
     <EffectComposer multisampling={0}>
-      {!isOff('bloom') && <Bloom ref={bloom} mipmapBlur levels={3} resolutionScale={0.5} luminanceThreshold={1.0} luminanceSmoothing={0.3} intensity={0.34} radius={0.78} />}
+      {!isOff('bloom') && <Bloom ref={bloom} mipmapBlur levels={3} resolutionScale={0.5} luminanceThreshold={1.08} luminanceSmoothing={0.25} intensity={0.0} radius={0.68} />}
       <ToneMapping mode={ToneMappingMode.LINEAR} />
       <AfternoonLUT />
       <SMAA preset={SMAAPreset.LOW} />

@@ -7,17 +7,17 @@ import { SEASON } from '../lib/seasons.js';
 import { WEATHER } from '../lib/weather.js';
 import { LAYOUT } from '../lib/layout.js';
 import { toon } from '../lib/materials.js';
+import { useModelPack } from '../lib/models.js';
 
-// 田间的小生物：蜻蜓、蝴蝶、电线上的小鸟（白鹭单独在 Egrets.jsx）。
-// 数量多、每帧都在动的都用 InstancedMesh，每帧直接改实例矩阵，不走 React 渲染。
+// 田间的小生物（Blender 建模）：蜻蜓、蝴蝶、电线上的小鸟。
 
 // ---------- 蜻蜓：在稻田上空绕圈、走走停停 ----------
-// 身体一个 InstancedMesh、翅膀一个 InstancedMesh（每只 4 片），每帧直接写矩阵
 const WING_POSE = [[1, 0.04], [-1, 0.04], [1, -0.03], [-1, -0.03]];
-const FLY_BODY_MAT = toon('#c24a2c');
+const FLY_BODY_MAT = toon('#ffffff', { vertexColors: true });
 const FLY_WING_MAT = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false });
 
 export function Dragonflies({ count = 26 }) {
+  const pack = useModelPack('models/creatures.glb');
   const flies = useMemo(() => {
     const rand = mulberry(31);
     return Array.from({ length: count }, () => ({
@@ -32,21 +32,12 @@ export function Dragonflies({ count = 26 }) {
     }));
   }, [count]);
 
-  const geo = useMemo(() => {
-    const body = new THREE.CylinderGeometry(0.018, 0.012, 0.32, 5);
-    body.rotateX(Math.PI / 2);
-    const wing = new THREE.PlaneGeometry(0.22, 0.05);
-    wing.translate(0.11, 0, 0);
-    wing.rotateX(-Math.PI / 2);
-    return { body, wing };
-  }, []);
-
   const bodies = useRef(), wings = useRef();
   const tmp = useMemo(() => ({ m: new THREE.Matrix4(), w: new THREE.Matrix4(), q: new THREE.Quaternion(), e: new THREE.Euler(), s: new THREE.Vector3(), p: new THREE.Vector3(), zero: new THREE.Matrix4().makeScale(0, 0, 0) }), []);
 
   useFrame(({ clock }) => {
+    if (!pack || !bodies.current || !wings.current) return;
     const t = clock.elapsedTime, { m, w, q, e, s, p, zero } = tmp;
-    // 秋天红蜻蜓最多，冬天没有；下雨天、夜里不出来
     const shown = SEASON.dragonflies * (1 - Math.min(1, WEATHER.p.rain * 2)) * (1 - TOD.night);
     flies.forEach((u, i) => {
       if (i / flies.length >= shown) {
@@ -58,7 +49,7 @@ export function Dragonflies({ count = 26 }) {
       const jerk = tt + Math.sin(tt * 2.3) * 0.35;
       p.set(u.cx + Math.cos(jerk) * u.r + Math.sin(jerk * 1.7) * 1.2, u.hgt + Math.sin(tt * 3.1) * 0.25, u.cz + Math.sin(jerk * 0.8) * u.r);
       const dx = p.x - u.pos.x, dz = p.z - u.pos.z;
-      if (dx * dx + dz * dz > 1e-8) u.yaw = Math.atan2(dx, dz);   // 朝向水平运动方向
+      if (dx * dx + dz * dz > 1e-8) u.yaw = Math.atan2(dx, dz);
       u.pos.copy(p);
       m.compose(p, q.setFromEuler(e.set(0, u.yaw, 0)), s.set(1, 1, 1));
       bodies.current.setMatrixAt(i, m);
@@ -72,10 +63,11 @@ export function Dragonflies({ count = 26 }) {
     wings.current.instanceMatrix.needsUpdate = true;
   });
 
+  if (!pack) return null;
   return (
     <group name="dragonflies">
-      <instancedMesh ref={bodies} args={[geo.body, FLY_BODY_MAT, count]} frustumCulled={false} />
-      <instancedMesh ref={wings} args={[geo.wing, FLY_WING_MAT, count * 4]} frustumCulled={false} />
+      <instancedMesh ref={bodies} args={[pack.dragonfly_body, FLY_BODY_MAT, count]} frustumCulled={false} />
+      <instancedMesh ref={wings} args={[pack.dragonfly_wing, FLY_WING_MAT, count * 4]} frustumCulled={false} />
     </group>
   );
 }
@@ -83,6 +75,7 @@ export function Dragonflies({ count = 26 }) {
 // ---------- 蝴蝶：贴着田埂和花丛翩翩飞 ----------
 const BUTTERFLY_MAT = new THREE.MeshBasicMaterial({ color: '#ffffff', side: THREE.DoubleSide });
 export function Butterflies({ count = 16 }) {
+  const pack = useModelPack('models/creatures.glb');
   const flies = useMemo(() => {
     const rand = mulberry(616);
     const colors = ['#fff8e6', '#ffe066', '#ffd2a1', '#ffffff'];
@@ -101,27 +94,17 @@ export function Butterflies({ count = 16 }) {
     });
   }, [count]);
 
-  const wing = useMemo(() => {
-    const shape = new THREE.Shape();
-    shape.moveTo(0, 0);
-    shape.bezierCurveTo(0.05, 0.09, 0.15, 0.1, 0.14, 0.02);
-    shape.bezierCurveTo(0.14, -0.04, 0.08, -0.09, 0, 0);
-    const g = new THREE.ShapeGeometry(shape, 6);
-    g.rotateX(-Math.PI / 2);
-    return g;
-  }, []);
-
-  // 所有翅膀合成一个 InstancedMesh（每只 2 片，颜色写在实例颜色里），每帧直接写矩阵
   const ref = useRef();
   const tmp = useMemo(() => ({ m: new THREE.Matrix4(), w: new THREE.Matrix4(), q: new THREE.Quaternion(), e: new THREE.Euler(), s: new THREE.Vector3(), p: new THREE.Vector3(), zero: new THREE.Matrix4().makeScale(0, 0, 0) }), []);
   useLayoutEffect(() => {
+    if (!pack || !ref.current) return;
     const c = new THREE.Color();
     flies.forEach((f, i) => { ref.current.setColorAt(i * 2, c.set(f.color)); ref.current.setColorAt(i * 2 + 1, c); });
     ref.current.instanceColor.needsUpdate = true;
-  }, [flies]);
+  }, [flies, pack]);
   useFrame(({ clock }) => {
+    if (!pack || !ref.current) return;
     const t = clock.elapsedTime, { m, w, q, e, s, p, zero } = tmp;
-    // 春夏多，秋天少，冬天没有；下雨天、夜里都躲起来
     const shown = SEASON.butterflies * (1 - Math.min(1, WEATHER.p.rain * 2)) * (1 - TOD.night);
     flies.forEach((u, i) => {
       if (i / flies.length >= shown) { ref.current.setMatrixAt(i * 2, zero); ref.current.setMatrixAt(i * 2 + 1, zero); return; }
@@ -132,7 +115,7 @@ export function Butterflies({ count = 16 }) {
       const z = u.vertical ? u.cz + a : u.cz + wob;
       p.set(x, heightAt(x, z) + 0.6 + Math.abs(Math.sin(tt * 5.0)) * 0.35 + Math.sin(tt * 1.3) * 0.25, z);
       const dx = x - (u.px ?? x), dz = z - (u.pz ?? z);
-      if (dx * dx + dz * dz > 1e-8) u.yaw = Math.atan2(dx, dz);   // 朝向水平运动方向
+      if (dx * dx + dz * dz > 1e-8) u.yaw = Math.atan2(dx, dz);
       u.px = x; u.pz = z;
       m.compose(p, q.setFromEuler(e.set(0, u.yaw || 0, 0)), s.set(1, 1, 1));
       const flap = Math.sin(t * 22 + u.ph) * 1.1;
@@ -144,11 +127,14 @@ export function Butterflies({ count = 16 }) {
     ref.current.instanceMatrix.needsUpdate = true;
   });
 
-  return <instancedMesh ref={ref} args={[wing, BUTTERFLY_MAT, count * 2]} frustumCulled={false} />;
+  if (!pack) return null;
+  return <instancedMesh ref={ref} args={[pack.butterfly_wing, BUTTERFLY_MAT, count * 2]} frustumCulled={false} />;
 }
 
-// ---------- 停在电线上的小鸟（偶尔转头） ----------
+// ---------- 停在电线上的小鸟（Blender 建模 + 偶尔转头） ----------
+const BIRD_MAT = toon('#ffffff', { vertexColors: true });
 export function WireBirds({ count = 9 }) {
+  const pack = useModelPack('models/creatures.glb');
   const birds = useMemo(() => {
     const rand = mulberry(2024);
     const poles = LAYOUT.poles;
@@ -158,30 +144,34 @@ export function WireBirds({ count = 9 }) {
       const a = poles[i], b = poles[i + 1];
       const off = rand() < 0.5 ? -0.7 : 0.7;
       return {
-        pos: [a.x + (b.x - a.x) * t + off, a.y + 6.65 + (b.y - a.y) * t - Math.sin(t * Math.PI) * 0.9 + 0.08, a.z],
+        pos: [a.x + (b.x - a.x) * t + off, a.y + 6.65 + (b.y - a.y) * t - Math.sin(t * Math.PI) * 0.9, a.z],
         rot: rand() < 0.5 ? 0 : Math.PI,
         ph: rand() * 10,
       };
     });
   }, [count]);
   const refs = useRef([]);
+  const groupRef = useRef();
   useFrame(({ clock }) => {
     const t = clock.elapsedTime;
+    if (groupRef.current) groupRef.current.visible = WEATHER.p.rain < 0.45;
     refs.current.forEach((h, i) => {
+      if (!h) return;
       const ph = birds[i].ph;
-      h.rotation.y = Math.sin(Math.floor(t * 0.7 + ph) * 12.9898) * 0.9; // 一顿一顿地转头
+      h.rotation.y = Math.sin(Math.floor(t * 0.7 + ph) * 12.9898) * 0.9;
     });
   });
-  const body = toon('#4a3b30'), belly = toon('#e8dcc4'), beak = toon('#e0a040');
-  return birds.map((b, i) => (
-    <group key={i} position={b.pos} rotation-y={b.rot}>
-      <mesh material={body} position-y={0.07} scale={[0.7, 0.75, 1.1]} castShadow><sphereGeometry args={[0.09, 10, 8]} /></mesh>
-      <mesh material={belly} position={[0, 0.05, 0.04]} scale={[0.55, 0.6, 0.8]}><sphereGeometry args={[0.09, 10, 8]} /></mesh>
-      <mesh material={body} position={[0, 0.07, -0.13]} rotation-x={-0.5}><boxGeometry args={[0.05, 0.015, 0.1]} /></mesh>
-      <group ref={(el) => (refs.current[i] = el)} position={[0, 0.16, 0.05]}>
-        <mesh material={body}><sphereGeometry args={[0.055, 10, 8]} /></mesh>
-        <mesh material={beak} position-z={0.06} rotation-x={Math.PI / 2}><coneGeometry args={[0.015, 0.04, 5]} /></mesh>
-      </group>
+  if (!pack) return null;
+  return (
+    <group ref={groupRef}>
+      {birds.map((b, i) => (
+        <group key={i} position={b.pos} rotation-y={b.rot}>
+          <mesh geometry={pack.wire_bird_body} material={BIRD_MAT} castShadow />
+          <group ref={(el) => (refs.current[i] = el)} position={[0, 0.132, 0.045]}>
+            <mesh geometry={pack.wire_bird_head} material={BIRD_MAT} castShadow />
+          </group>
+        </group>
+      ))}
     </group>
-  ));
+  );
 }

@@ -1,13 +1,12 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { SY, useStyle } from '../lib/style.js';
-import { SEASON } from '../lib/seasons.js';
+import { SY } from '../lib/style.js';
 import { TOON_GRADIENT } from '../lib/materials.js';
 import { withSnow } from '../lib/seasonShader.js';
 import { SU } from '../lib/seasons.js';
 import { getForest } from '../lib/forest.js';
+import { useModelPack } from '../lib/models.js';
 
 // 山上的阔叶树、针叶树和灌丛（全部 InstancedMesh，几千棵只要十来次绘制）
 //   - 阔叶树冠的三种颜色跟季节走（春天有粉色花树，秋天橙红黄，冬天落叶后剩灰褐的枝梢）
@@ -41,40 +40,6 @@ function forestMaterial(color, { canopy = false } = {}) {
   return m;
 }
 
-// ---------- 几何 ----------
-// smooth：插画风格下用顶点法线平滑的圆球（面数不变，只是明暗过渡变圆润）
-const blob = (r, x, y, z, sy = 1, smooth = false) => {
-  let g = new THREE.IcosahedronGeometry(r, 0);   // 两种画风面数一样，插画只是法线平滑
-  if (smooth) { g.deleteAttribute('normal'); g.deleteAttribute('uv'); g = mergeVertices(g); }
-  g.scale(1, sy, 1); g.translate(x, y, z);
-  if (smooth) { g.computeVertexNormals(); g = g.toNonIndexed(); }
-  return g;
-};
-function broadTrunk() {
-  const g = new THREE.CylinderGeometry(0.13, 0.24, 2.4, 4, 1, true);
-  g.translate(0, 1.2, 0);
-  return g;
-}
-function broadCanopy(smooth) {
-  return mergeGeometries([blob(1.75, 0, 3.25, 0, 0.94, smooth), blob(1.35, 0.7, 2.85, 0.25, 1, smooth)]);
-}
-function coniferGeom() {
-  const cone = (r, h, y) => { const g = new THREE.ConeGeometry(r, h, 5); g.translate(0, y, 0); return g; };
-  const trunk = new THREE.CylinderGeometry(0.1, 0.16, 1.4, 4); trunk.translate(0, 0.7, 0);
-  // 树干单独放一个组，颜色靠顶点色区分
-  const parts = [trunk, cone(1.45, 3.2, 2.7), cone(0.95, 2.6, 4.3)];
-  parts.forEach((g, i) => {
-    const c = i === 0 ? new THREE.Color('#5a4030') : new THREE.Color(1, 1, 1);
-    const n = g.attributes.position.count, arr = new Float32Array(n * 3);
-    for (let k = 0; k < n; k++) { arr[k * 3] = c.r; arr[k * 3 + 1] = c.g; arr[k * 3 + 2] = c.b; }
-    g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
-  });
-  return mergeGeometries(parts.map((g) => g.toNonIndexed()));
-}
-function shrubGeom(smooth) {
-  return mergeGeometries([blob(1.05, 0, 0.45, 0, 0.65, smooth), blob(0.75, 0.65, 0.35, 0.15, 0.62, smooth)]);
-}
-
 // 把一组实例写进 InstancedMesh
 function fill(mesh, items, { colorize = true } = {}) {
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
@@ -94,12 +59,12 @@ function fill(mesh, items, { colorize = true } = {}) {
 function Instances({ geometry, material, items, colorize = true, meshRef }) {
   const ref = useRef();
   useLayoutEffect(() => { if (meshRef) meshRef(ref.current); });
-  useLayoutEffect(() => { if (ref.current && items.length) fill(ref.current, items, { colorize }); }, [items, colorize, geometry]);
-  if (!items.length) return null;
+  useLayoutEffect(() => { if (ref.current && items.length && geometry) fill(ref.current, items, { colorize }); }, [items, colorize, geometry]);
+  if (!items.length || !geometry) return null;
   return <instancedMesh ref={ref} args={[geometry, material, items.length]} receiveShadow />;
 }
 
-// 按 190 米见方分块：镜头背后的整块树林直接跳过（视锥剔除）
+// 按 240 米见方分块：镜头背后的整块树林直接跳过（视锥剔除）
 const TILE = 240;
 function splitTiles(items) {
   const m = new Map();
@@ -112,6 +77,7 @@ function splitTiles(items) {
 }
 
 export function Forest({ quality = 'high' }) {
+  const pack = useModelPack('models/foliage_props.glb');
   const high = quality === 'high';
   const tiles = useMemo(() => {
     const f = getForest();
@@ -133,29 +99,26 @@ export function Forest({ quality = 'high' }) {
     });
   }, [high]);
 
-  const style = useStyle();
-  const smooth = style === 'painterly' || style === 'afternoon';
-  const geo = useMemo(() => ({ trunk: broadTrunk(), canopy: broadCanopy(smooth), conifer: coniferGeom(), shrub: shrubGeom(smooth) }), [smooth]);
   const mats = useMemo(() => {
-    const conifer = forestMaterial('#3d6a3a');
+    const conifer = forestMaterial('#275852');
     conifer.vertexColors = true;
     return {
       bark: forestMaterial('#5e4632'),
       canopy: [0, 1, 2].map(() => forestMaterial('#ffffff', { canopy: true })),
       conifer,
-      shrub: forestMaterial('#6f8f3a'),
+      shrub: forestMaterial('#3b7e68'),
     };
   }, []);
 
-  // 每帧同步季节颜色（树冠在阴影里成片显得更深，所以整体压暗一点）
+  // 每帧同步季节颜色（贴近 Summer Afternoon 翠青绿林色调）
   const tmp = useMemo(() => new THREE.Color(), []);
-  const afCanopy = useMemo(() => ['#3f8672', '#529b80', '#2e6c60'].map((hex) => new THREE.Color(hex)), []);
-  const afShrub = useMemo(() => new THREE.Color('#235652'), []);
+  const afCanopy = useMemo(() => ['#3f9478', '#5aad8a', '#2c6e60'].map((hex) => new THREE.Color(hex)), []);
+  const afShrub = useMemo(() => new THREE.Color('#2c6e60'), []);
   // 远处的灌木和树干小到看不清：离镜头 260 米以外的地块直接不画
   const details = useRef({});
   const lastCam = useRef({ x: 1e9, z: 1e9 });
   useFrame(({ camera }) => {
-    const af = SY.a.value * (1 - SU.snow.value) * (SEASON.current === 'autumn' ? 0.25 : 1);
+    const af = SY.a.value * SU.greenShift.value;
     mats.canopy.forEach((m, i) => {
       m.color.copy(SU.canopy[i]).multiplyScalar(0.88);
       if (af > 0.001) m.color.lerp(afCanopy[i], af * 0.9);
@@ -172,17 +135,18 @@ export function Forest({ quality = 'high' }) {
   });
   const detailRef = (key, i) => (m) => { (details.current[key] ||= [])[i] = m; };
 
+  if (!pack) return null;
   // 山林不投影：阴影只覆盖角色周围几十米，远山上几千棵树画进阴影贴图是纯浪费
   return (
     <group name="forest">
       {tiles.map((t) => (
         <group key={t.key}>
-          <Instances geometry={geo.trunk} material={mats.bark} items={t.broad} colorize={false} meshRef={detailRef(t.key, 0)} />
+          <Instances geometry={pack.forest_broad_trunk} material={mats.bark} items={t.broad} colorize={false} meshRef={detailRef(t.key, 0)} />
           {t.byColor.map((items, k) => (
-            <Instances key={k} geometry={geo.canopy} material={mats.canopy[k]} items={items} />
+            <Instances key={k} geometry={pack.forest_broad_canopy} material={mats.canopy[k]} items={items} />
           ))}
-          <Instances geometry={geo.conifer} material={mats.conifer} items={t.conifer} />
-          <Instances geometry={geo.shrub} material={mats.shrub} items={t.shrub} meshRef={detailRef(t.key, 1)} />
+          <Instances geometry={pack.forest_conifer} material={mats.conifer} items={t.conifer} />
+          <Instances geometry={pack.forest_shrub} material={mats.shrub} items={t.shrub} meshRef={detailRef(t.key, 1)} />
         </group>
       ))}
     </group>

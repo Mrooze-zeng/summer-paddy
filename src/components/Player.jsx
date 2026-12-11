@@ -4,7 +4,8 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { heightAt, waterLevelAt, surfaceAt, outsideField } from '../lib/world.js';
 import { roadQuery, riverQuery, ROAD, RIVER } from '../lib/corridor.js';
-import { SU } from '../lib/seasons.js';
+import { SU, SEASON } from '../lib/seasons.js';
+import { WEATHER } from '../lib/weather.js';
 import { sunDir } from '../lib/palette.js';
 import { LAYOUT } from '../lib/layout.js';
 import { store } from '../store.js';
@@ -44,11 +45,20 @@ export function Player({ sunRef, season }) {
   }, []);
   const camera = useThree((s) => s.camera);
   const tmp = useRef({
-    camTarget: new THREE.Vector3(0, 1.25, 0),
+    camTarget: new THREE.Vector3(0, 1.12, 0),
     camDest: new THREE.Vector3(),
     camPos: new THREE.Vector3(),
     rippleTimer: 0,
     idle: 0,
+    manualCooldown: 0,
+    anchor: new THREE.Vector2(store.player.pos.x, store.player.pos.z),
+    curAngle: 0.4,
+    goalAngle: 0.4,
+    wanderBias: 0.8,
+    autoTimer: 0,
+    pauseTimer: 0,
+    hopTimer: 0.45,
+    prevPos: new THREE.Vector2(store.player.pos.x, store.player.pos.z),
   });
 
   useFrame((_, rawDt) => {
@@ -58,23 +68,97 @@ export function Player({ sunRef, season }) {
     const p = store.player;
     const t = tmp.current;
 
-    // ---------- 移动 ----------
+    // ---------- 移动（人工输入优先，无操作时随大雨慌张乱跑 / 下雪开心跳跳） ----------
     const [ax, ay] = store.started ? input.axis() : [0, 0];
     const fx = -Math.sin(input.yaw), fz = -Math.cos(input.yaw);
     const rx = Math.cos(input.yaw), rz = -Math.sin(input.yaw);
-    const dx = fx * ay + rx * ax, dz = fz * ay + rz * ax;
+    let dx = fx * ay + rx * ax, dz = fz * ay + rz * ax;
 
     const surf = surfaceAt(p.pos.x, p.pos.z);   // 冬天结冰的地方可以直接走在冰面上
     const waterY = surf.water;
     const wading = surf.ground < waterY - 0.02;
     const ripple = (splash) => store.spawnRipple(p.pos.x, p.pos.z, splash, waterY);
-    const maxSpeed = (input.running ? RUN : WALK) * (wading ? WADE : 1);
-    const accel = Math.min(1, (p.grounded ? 14 : 4) * dt);
-    p.vel.x += (dx * maxSpeed - p.vel.x) * accel;
-    p.vel.z += (dz * maxSpeed - p.vel.z) * accel;
 
-    if (store.started && p.grounded && input.consumeJump()) {
-      p.vel.y = wading ? 4.6 : 5.6;
+    const manualMove = Math.hypot(ax, ay) > 0.01;
+    const manualJump = store.started && input.consumeJump();
+    const isWinter = SEASON.current === 'winter';
+    const heavyRain = !isWinter && WEATHER.p.rain >= 0.45;
+    const happySnow = isWinter && WEATHER.p.rain >= 0.35;
+
+    if (!store.started || manualMove || manualJump) {
+      t.manualCooldown = manualMove || manualJump ? 1.4 : 0;
+      t.anchor.set(p.pos.x, p.pos.z);
+      t.autoTimer = 0;
+    } else {
+      t.manualCooldown = Math.max(0, t.manualCooldown - dt);
+    }
+
+    let autoRunMul = 0;
+    let autoJump = false;
+    const autoActive = store.started && t.manualCooldown <= 0 && (heavyRain || happySnow);
+
+    if (autoActive) {
+      const movedDist = Math.hypot(p.pos.x - t.prevPos.x, p.pos.z - t.prevPos.z);
+      const fromAnchorX = t.anchor.x - p.pos.x;
+      const fromAnchorZ = t.anchor.y - p.pos.z;
+      const distFromAnchor = Math.hypot(fromAnchorX, fromAnchorZ);
+      const maxRadius = heavyRain ? 13 : 8.5;
+      const nearRiver = riverQuery(p.pos.x, p.pos.z).d < RIVER.half + 2.4;
+      const stuck = t.pauseTimer <= 0 && t.autoTimer > 0 && movedDist < 0.012 && dt > 0.004 && p.grounded;
+
+      t.autoTimer -= dt;
+      if (t.pauseTimer > 0) t.pauseTimer -= dt;
+      if (t.autoTimer <= 0 || distFromAnchor > maxRadius || nearRiver || stuck) {
+        if (distFromAnchor > maxRadius) {
+          t.goalAngle = Math.atan2(fromAnchorZ, fromAnchorX) + (Math.random() - 0.5) * 0.9;
+        } else if (nearRiver) {
+          t.goalAngle = Math.atan2(-p.pos.z * 0.2 + fromAnchorZ, -p.pos.x + fromAnchorX) + (Math.random() - 0.5) * 1.1;
+        } else {
+          // 在当前朝向基础上自然转弯，避免生硬的 180° 原地折返
+          t.goalAngle = t.curAngle + (Math.random() - 0.5) * (heavyRain ? 2.4 : 1.9);
+          t.wanderBias = (Math.random() - 0.5) * (heavyRain ? 1.8 : 1.3);
+        }
+        t.autoTimer = heavyRain ? (1.0 + Math.random() * 1.3) : (1.2 + Math.random() * 1.5);
+        if (heavyRain && Math.random() < 0.22 && t.pauseTimer <= 0) {
+          t.pauseTimer = 0.22 + Math.random() * 0.22; // 下雨时偶尔短暂停顿四顾再急跑
+        }
+      }
+
+      // 连续平滑转向（curAngle 慢慢追赶曲线移动的 goalAngle）
+      t.goalAngle += t.wanderBias * dt;
+      let aDiff = Math.atan2(Math.sin(t.goalAngle - t.curAngle), Math.cos(t.goalAngle - t.curAngle));
+      const maxTurn = (heavyRain ? 3.8 : 2.8) * dt;
+      t.curAngle += THREE.MathUtils.clamp(aDiff, -maxTurn, maxTurn);
+      dx = Math.cos(t.curAngle);
+      dz = Math.sin(t.curAngle);
+
+      if (heavyRain) {
+        autoRunMul = t.pauseTimer > 0 ? 0 : (0.82 + 0.14 * Math.sin(t.autoTimer * 3.1));
+        if (wading && p.grounded && Math.random() < dt * 0.55) autoJump = true; // 踩水偶尔急跳一步
+      } else if (happySnow) {
+        // 下雪时小跑几步 -> 轻快一跃 -> 缓冲滑步的自然节奏
+        autoRunMul = WEATHER.p.rain >= 0.45 ? 0.64 : 0.52;
+        if (p.grounded) {
+          t.hopTimer -= dt;
+          if (t.hopTimer <= 0) {
+            autoJump = true;
+            t.hopTimer = WEATHER.p.rain >= 0.45 ? (0.32 + Math.random() * 0.35) : (0.55 + Math.random() * 0.55);
+          }
+        }
+      }
+    }
+    t.prevPos.set(p.pos.x, p.pos.z);
+
+    const targetMax = autoActive
+      ? RUN * autoRunMul * (wading ? Math.max(WADE, 0.78) : 1)
+      : (input.running ? RUN : WALK) * (wading ? WADE : 1);
+    const accel = Math.min(1, (p.grounded ? (autoActive ? 10 : 14) : 4) * dt);
+    p.vel.x += (dx * targetMax - p.vel.x) * accel;
+    p.vel.z += (dz * targetMax - p.vel.z) * accel;
+
+    if (p.grounded && (manualJump || autoJump)) {
+      const snowHop = autoJump && happySnow ? (4.4 + Math.random() * 0.9) : (wading ? 4.6 : 5.6);
+      p.vel.y = snowHop;
       p.grounded = false;
       if (wading) ripple(2);
     }
@@ -107,7 +191,7 @@ export function Player({ sunRef, season }) {
     if (speed > 0.2) {
       let diff = Math.atan2(p.vel.x, p.vel.z) - p.facing;
       diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-      const dFacing = diff * Math.min(1, dt * 12);
+      const dFacing = diff * Math.min(1, dt * 8.5);
       p.facing += dFacing;
       p.turn = dFacing / Math.max(dt, 1e-3);   // 转向角速度，人物转弯时会往内侧倾斜
     }
@@ -121,7 +205,7 @@ export function Player({ sunRef, season }) {
     hero.current.position.copy(p.pos);
     hero.current.rotation.y = p.facing;
     if (speed <= 0.2) p.turn = 0;
-    const anim = model.current.animate(dt, { speed, airborne: !p.grounded, wading, vy: p.vel.y, turn: p.turn || 0 });
+    const anim = model.current.animate(dt, { speed, airborne: !p.grounded, wading, vy: p.vel.y, turn: p.turn || 0, frantic: heavyRain });
     if (anim?.footDown) store.footstep(groundKind(p.pos.x, p.pos.z, surf, wading), speed > 5 ? 1.35 : 0.9 + speed * 0.04);
 
     // 脚下的柔和接触阴影：离地越高越淡越小
@@ -134,7 +218,7 @@ export function Player({ sunRef, season }) {
     // ---------- 相机 ----------
     if (!store.started) t.idle += dt * 0.04; // 开场缓慢环绕
     const yaw = input.yaw + t.idle;
-    t.camTarget.lerp(t.camDest.set(p.pos.x, p.pos.y + 1.25, p.pos.z), 1 - Math.exp(-dt * 8));
+    t.camTarget.lerp(t.camDest.set(p.pos.x, p.pos.y + 1.12, p.pos.z), 1 - Math.exp(-dt * 8));
     const cp = Math.cos(input.pitch);
     t.camPos.set(
       t.camTarget.x + Math.sin(yaw) * cp * input.dist,
