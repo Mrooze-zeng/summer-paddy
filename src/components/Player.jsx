@@ -148,12 +148,12 @@ export function Player({ sunRef, season }) {
     // 开始游戏时把环绕角度并入 yaw，避免镜头跳动
     if (store.started && t.idle) { input.yaw += t.idle; t.idle = 0; }
 
-    // ---------- 阴影相机跟随 ----------
+    // ---------- 阴影相机跟随（贴合地面高度，跳跃时不晃动阴影投影）----------
     const sun = sunRef.current;
     if (sun) {
-      sun.target.position.copy(p.pos);
+      sun.target.position.set(p.pos.x, g, p.pos.z);
       sun.target.updateMatrixWorld();
-      sun.position.copy(p.pos).addScaledVector(sunDir, 70);
+      sun.position.set(p.pos.x, g, p.pos.z).addScaledVector(sunDir, 70);
     }
   });
 

@@ -19,6 +19,7 @@ const vertexShader = /* glsl */`
   uniform float uGrow, uDensity, uDroop;   // 季节：高度、显示比例、下垂
   uniform float uWind;                     // 天气：风力倍数
   uniform float uStyle;                    // 画风：0 经典，1 插画
+  uniform float uAfternoon;                // 午后画风：0..1
   varying float vT;
   varying float vHue;
   varying float vGust;
@@ -32,9 +33,10 @@ const vertexShader = /* glsl */`
     if (aParams.z > uDensity) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
     vec3 p = position * aParams.y;
     // 季节生长：高度按 uGrow 缩放；秋天稻穗沉，叶尖向外下垂
+    float sf = clamp(uStyle + uAfternoon * 0.85, 0.0, 1.0);
     float tt = aT * aT;
-    p.y *= uGrow * (1.0 + 0.18 * uStyle);   // 插画风格：草更高更蓬
-    p.xz *= 1.0 + 0.15 * uStyle;
+    p.y *= uGrow * (1.0 + 0.18 * sf);   // 插画 / 午后风格：草更高更蓬
+    p.xz *= 1.0 + 0.15 * sf;
     p.xz *= mix(0.6, 1.0, clamp(uGrow, 0.0, 1.0)) * (1.0 + uDroop * tt * 1.2);
     p.y -= uDroop * 0.3 * tt * aT * aParams.y * uGrow;
     p.xz = mat2(c, -s, s, c) * p.xz;
@@ -48,7 +50,7 @@ const vertexShader = /* glsl */`
                   + sin(uTime * 7.3 + aOffset.z * 2.9) * 0.03 * max(uWind - 1.0, 0.0);   // 大风时叶子抖得更碎
     float k = aT * aT;
     float wa = min(uWind, 2.2);
-    float bend = k * (0.12 * wa + gust * 0.55 * mix(1.0, wa, 0.8) + flutter * wa) * uStiff * (1.0 + 0.3 * uStyle);   // 插画风格：随风起伏更大更柔
+    float bend = k * (0.12 * wa + gust * 0.55 * mix(1.0, wa, 0.8) + flutter * wa) * uStiff * (1.0 + 0.3 * sf);   // 插画 / 午后风格：随风起伏更大更柔
     world.xz += uWindDir * bend;
     world.y -= bend * bend * 0.35;
 
@@ -77,6 +79,7 @@ const fragmentShader = /* glsl */`
   uniform float uSnow;
   uniform float uGlowMix;
   uniform float uStyle;
+  uniform float uAfternoon;
   varying vec2 vXZ;
   varying float vT;
   varying float vHue;
@@ -86,13 +89,14 @@ const fragmentShader = /* glsl */`
   #include <fog_pars_fragment>
   ${CLOUD_SHADOW_GLSL}
   void main(){
+    float sf = clamp(uStyle + uAfternoon * 0.85, 0.0, 1.0);
     vec3 col = mix(uBase, uMid, smoothstep(0.0, 0.55, vT));
     col = mix(col, uTip, smoothstep(0.5, 1.0, vT) * (0.45 + vHue * 0.5));
-    col *= mix(0.85 + vHue * 0.25, 0.95 + vHue * 0.1, uStyle);   // 插画风格：每丛之间颜色差异小，成片更统一
-    col += uSun * vGust * vT * mix(0.22, 0.32, uStyle);  // 稻浪亮色波纹
-    col *= mix(mix(0.42, 0.68, uStyle), 1.0, smoothstep(0.0, 0.35, vT));    // 根部遮蔽（插画风格更浅）
-    // 插画风格：叶片整体带一点暖色的透光感，不只在逆光时
-    col += uGlow * uStyle * 0.06 * vT;
+    col *= mix(0.85 + vHue * 0.25, 0.95 + vHue * 0.1, sf);   // 插画 / 午后风格：每丛之间颜色差异小，成片更统一
+    col += uSun * vGust * vT * mix(0.22, 0.32, sf);  // 稻浪亮色波纹
+    col *= mix(mix(0.42, 0.68, sf), 1.0, smoothstep(0.0, 0.35, vT));    // 根部遮蔽更浅
+    // 插画 / 午后风格：叶片整体带一点暖色的透光感
+    col += uGlow * sf * 0.06 * vT;
     col = mix(col, vec3(0.92, 0.94, 0.97), uSnow * smoothstep(0.25, 0.95, vT) * (0.55 + vHue * 0.3)); // 冬天叶尖积雪
     // 逆光透光：叶尖发出暖色的光（亮度 > 1，交给辉光处理）
     float shade = cloudShadow(vXZ, uTime);
@@ -101,6 +105,11 @@ const fragmentShader = /* glsl */`
     float g = tipGlow * (0.6 + vGust * 0.6) * smoothstep(0.5, 6.0, vDepth);
     col *= 1.0 - clamp(g, 0.0, 1.0) * uGlowMix * 0.7;
     col += uGlow * g;
+    // 午后风格：向 Summer Afternoon 的清透鼠尾草/薄荷粉彩绿偏移，同时压住过高曝光保留层次
+    if (uAfternoon > 0.001) {
+      vec3 jade = vec3(col.r * 0.76, col.g * 0.98, max(col.b, col.g * 0.50));
+      col = mix(col, jade * 0.78, uAfternoon * (1.0 - 0.65 * uSnow));
+    }
     gl_FragColor = vec4(col, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -136,6 +145,7 @@ export function createFoliageMaterial({ stiff = 1, kind = 'rice' } = {}) {
     uSnow: SU.snow,
     uWind: WU.wind,
     uStyle: SY.k,
+    uAfternoon: SY.a,
   });
   return material;
 }

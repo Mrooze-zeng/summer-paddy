@@ -198,9 +198,15 @@ export function Pollen({ count = 1200, box = 36 }) {
     return { geometry, material };
   }, [count, box]);
 
-  useFrame(({ clock, gl }) => {
+  const centerY = useRef(heightAt(store.player.pos.x, store.player.pos.z));
+  useFrame(({ clock, gl }, rawDt) => {
+    const dt = Math.min(rawDt, 0.1);
+    const p = store.player.pos;
+    // 只随脚下地形高度平滑移动，人物跳跃时不带着空中的花粉/花瓣/落叶/雪花/萤火虫一起跳
+    const groundY = heightAt(p.x, p.z);
+    centerY.current += (groundY - centerY.current) * Math.min(1, dt * 3);
     material.uniforms.uTime.value = clock.elapsedTime;
-    material.uniforms.uCenter.value.copy(store.player.pos);
+    material.uniforms.uCenter.value.set(p.x, centerY.current, p.z);
     material.uniforms.uPixel.value = gl.getPixelRatio();
     const rain = WEATHER.p.rain;
     const snowing = SEASON.current === 'winter';

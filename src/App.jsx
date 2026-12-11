@@ -8,7 +8,6 @@ import { TOD } from './lib/palette.js';
 import { WEATHER } from './lib/weather.js';
 import { TimePanel, WeatherPanel } from './components/Panel.jsx';
 import { SEASON, SEASON_LIST, setSeason as applySeason } from './lib/seasons.js';
-import { setStyle, useStyle } from './lib/style.js';
 
 const SUBTITLES = {
   spring: '新秧初插，花瓣随风',
@@ -34,7 +33,6 @@ export default function App() {
   const changeSeason = (key) => { applySeason(key); setSeasonState(key); ambience.setSeason(key); };
   const [riceCount, setRiceCount] = useState(0);
   // 画质：高 = 后期处理 + 高分辨率阴影 + 更多植被；低 = 适合手机 / 集显
-  const style = useStyle();
   const [dpr, setDpr] = useState(1);   // 渲染分辨率倍数：由 <AdaptiveResolution> 按帧率自动调整
   const [quality, setQuality] = useState(() => (matchMedia('(pointer: coarse)').matches ? 'low' : 'high'));
   const ambience = useMemo(() => { const a = new Ambience(); a.season = SEASON.current; return a; }, []);
@@ -58,14 +56,12 @@ export default function App() {
         id="scene"
         shadows
         dpr={dpr}
-        gl={{ antialias: true, powerPreference: 'high-performance', toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.12 }}
+        gl={{ antialias: true, powerPreference: 'high-performance', toneMapping: THREE.NoToneMapping }}
         camera={{ fov: 55, near: 0.1, far: 2000, position: [store.player.pos.x + 5, store.player.pos.y + 3, store.player.pos.z + 5] }}
       >
         <Scene season={season} onRiceCount={setRiceCount} quality={quality} dpr={dpr} onDpr={setDpr} />
         <ReadySignal onReady={() => setReady(true)} />
       </Canvas>
-
-      {quality === 'low' && <div className="vignette" />}
 
       <div id="intro" className={(started ? 'hide' : '') + (ready ? '' : ' loading')}>
         <h1>夏日稻田</h1>
@@ -85,7 +81,6 @@ export default function App() {
           {SEASON_LIST.map((s) => (
             <button key={s.key} className={season === s.key ? 'active' : ''} onClick={() => changeSeason(s.key)}>{s.label}</button>
           ))}
-          <button onClick={() => setStyle(style === 'painterly' ? 'classic' : 'painterly')}>画风 {style === 'painterly' ? '插画' : '经典'}</button>
           <button onClick={() => { setQuality(quality === 'high' ? 'low' : 'high'); setDpr(1); }}>画质 {quality === 'high' ? '高' : '低'}</button>
           <button onClick={() => setSoundOn(ambience.toggle())}>{soundOn ? '🔊' : '🔈'} 环境音</button>
         </div>

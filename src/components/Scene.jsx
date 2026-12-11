@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
+import * as THREE from 'three';
 import { Forest } from './Forest.jsx';
 import { useFrame, useThree } from '@react-three/fiber';
 import { PALETTE, TOD } from '../lib/palette.js';
@@ -20,10 +21,9 @@ import { Player } from './Player.jsx';
 import { Road, Poplars } from './Road.jsx';
 import { RiverWater, Pebbles, Reeds } from './River.jsx';
 import { Egrets } from './Egrets.jsx';
-import { Effects, EffectsLite, usePainterlyActive } from './Effects.jsx';
+import { Effects, EffectsLite } from './Effects.jsx';
 import { AdaptiveResolution } from './AdaptiveResolution.jsx';
 import { Stats } from './dev/Stats.jsx';
-import { SY, stepStyle } from '../lib/style.js';
 import { PARAMS, isOff } from '../lib/params.js';
 
 // 调试：URL 加 ?off=fx,bloom,pollen,butterflies,meadow,flowers,dragonflies 可以关闭对应图层（排查性能时用）
@@ -34,7 +34,6 @@ export function Scene({ season, onRiceCount, quality = 'high', dpr = 1, onDpr })
   const hemi = useRef();
   const scene = useThree((s) => s.scene);
   const high = quality === 'high';
-  const painterlyFx = usePainterlyActive();
 
   // 输入绑定在画布上
   useEffect(() => {
@@ -49,20 +48,17 @@ export function Scene({ season, onRiceCount, quality = 'high', dpr = 1, onDpr })
     windUniforms.uWindAmp.value = WU.wind.value;   // 天气决定风力（树冠摆动幅度）
     // 24 小时 / 季节 / 天气：配色在 timeOfDay 里统一计算，这里同步灯光和雾
     stepTimeOfDay(Math.min(dt, 0.1));
-    stepStyle(Math.min(dt, 0.1));
-    // 插画风格：天光更强、直射光稍弱 → 阴影更浅更柔；远处多一层暖色的空气感
-    const k = SY.k.value;
+    // 午后风格：匹配 Linear + 3D LUT 通透明亮曝光，保持清晰软边阴影
     sun.current.color.copy(PALETTE.sunLight);
-    sun.current.intensity = TOD.sunIntensity * (1 - 0.18 * k);
-    sun.current.shadow.radius = 4 + 6 * k;
+    sun.current.intensity = TOD.sunIntensity * (1 - 0.44 * (1 - 0.45 * TOD.night));
+    sun.current.shadow.radius = 1.8;
     hemi.current.color.copy(PALETTE.hemiSky);
-    hemi.current.groundColor.copy(PALETTE.hemiGround);
-    if (k > 0) hemi.current.groundColor.lerp(PALETTE.sunLight, 0.25 * k);   // 地面反光带一点阳光的暖色
-    hemi.current.intensity = TOD.hemiIntensity * (1 + 0.28 * k);
+    hemi.current.groundColor.copy(PALETTE.hemiGround).lerp(PALETTE.sunLight, 0.18);
+    hemi.current.intensity = TOD.hemiIntensity * (1 - 0.22 * (1 - 0.5 * TOD.night));
     if (scene.fog) {
       scene.fog.color.copy(PALETTE.fog);
-      scene.fog.near = TOD.fogNear * (1 - 0.12 * k);
-      scene.fog.far = TOD.fogFar * (1 - 0.05 * k);
+      scene.fog.near = TOD.fogNear * 1.55;
+      scene.fog.far = TOD.fogFar * 1.45;
     }
   });
 
@@ -132,7 +128,7 @@ export function Scene({ season, onRiceCount, quality = 'high', dpr = 1, onDpr })
 
       {PARAMS.stats && <Stats />}
       {high && !isOff('fx') && <Effects />}
-      {!high && painterlyFx && !isOff('fx') && <EffectsLite />}
+      {!high && !isOff('fx') && <EffectsLite />}
       {onDpr && <AdaptiveResolution dpr={dpr} onChange={onDpr} min={high ? 0.75 : 0.65} max={high ? Math.min(window.devicePixelRatio || 1, 1.5) : 1} />}
     </>
   );

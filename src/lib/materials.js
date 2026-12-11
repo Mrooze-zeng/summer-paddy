@@ -100,7 +100,10 @@ export function outlineFor(color, width = 0.0065) {
     vertexShader: OUTLINE_VERT,
     fragmentShader: OUTLINE_FRAG,
   });
-  onStyleOutline((k) => { m.uniforms.uWidth.value = width * k; });   // 插画风格下描边变细
+  onStyleOutline((k) => {
+    m.uniforms.uWidth.value = width * k;
+    m.visible = k > 0.01;
+  });   // 插画风格下描边变细，午后风格下隐藏描边
   outlineCache.set(key, m);
   return m;
 }

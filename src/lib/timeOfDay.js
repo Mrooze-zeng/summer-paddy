@@ -3,6 +3,7 @@ import { PALETTE, TOD, sunDir, realSunDir, moonDir } from './palette.js';
 import { SEASON, stepSeason } from './seasons.js';
 import { WEATHER, stepWeather, greyOut } from './weather.js';
 import { PARAMS } from './params.js';
+import { SY } from './style.js';
 
 // 24 小时系统：一天中的若干关键帧，按当前时刻在相邻两帧之间插值。
 // 颜色可以写成 [颜色, 亮度倍数]，亮度 > 1 的部分会被辉光放大。
@@ -157,6 +158,25 @@ export function applyTimeOfDay(hour) {
   if (sunDir.y < 0.05) { sunDir.y = 0.05; sunDir.normalize(); }   // 主光永远不从地下照上来
 
   // ---------- 季节色调（例如冬天的光更冷、天更淡）----------
+  const afDay = SY.a.value * (1 - TOD.night) * (1 - TOD.glowMix.value * 0.75);
+  if (afDay > 0.001) {
+    PALETTE.zenith.lerp(tmpA.set('#248fd5'), afDay);
+    PALETTE.skyMid.lerp(tmpA.set('#87ccf2'), afDay);
+    PALETTE.horizon.lerp(tmpA.set('#caf0fe'), afDay);
+    PALETTE.skyGlow.lerp(tmpA.set('#ffe5c4').multiplyScalar(0.06), afDay);
+    PALETTE.fog.lerp(tmpA.set('#cce8f8'), afDay);
+    PALETTE.sunLight.lerp(tmpA.set('#fff9ee'), afDay);
+    PALETTE.hemiSky.lerp(tmpA.set('#b6dff8'), afDay);
+    PALETTE.hemiGround.lerp(tmpA.set('#6d927e'), afDay);
+    PALETTE.cloudLit.lerp(tmpA.set('#ffe5c4'), afDay);
+    PALETTE.cloudShade.lerp(tmpA.set('#b7cbe0'), afDay);
+    PALETTE.cloudWarm.lerp(tmpA.set('#f6d6b4'), afDay);
+    PALETTE.foliageTint.lerp(tmpA.set('#eaf8f2'), afDay);
+    PALETTE.foliageSun.lerp(tmpA.set('#f7f3d8'), afDay);
+    PALETTE.foliageGlow.lerp(tmpA.set('#e8efb8').multiplyScalar(0.45), afDay);
+    PALETTE.waterMud.lerp(tmpA.set('#4b7296'), afDay);
+  }
+
   const st = SEASON.tint;
   PALETTE.zenith.multiply(st.zenith);
   PALETTE.skyMid.multiply(st.zenith);

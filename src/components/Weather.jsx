@@ -5,6 +5,7 @@ import { mulberry } from '../lib/palette.js';
 import { SEASON } from '../lib/seasons.js';
 import { WEATHER } from '../lib/weather.js';
 import { store } from '../store.js';
+import { heightAt } from '../lib/world.js';
 
 // ---------- 雨：围绕角色循环的细长雨丝，随风倾斜 ----------
 export function Rain({ count = 5000, box = 44, height = 20 }) {
@@ -59,14 +60,19 @@ export function Rain({ count = 5000, box = 44, height = 20 }) {
   }, [count, box, height]);
 
   const mesh = useRef();
-  useFrame(({ clock }) => {
+  const centerY = useRef(heightAt(store.player.pos.x, store.player.pos.z));
+  useFrame(({ clock }, rawDt) => {
     // 冬天不下雨，降水交给雪花粒子
+    const dt = Math.min(rawDt, 0.1);
+    const p = store.player.pos;
+    const groundY = heightAt(p.x, p.z);
+    centerY.current += (groundY - centerY.current) * Math.min(1, dt * 3);
     const rain = SEASON.current === 'winter' ? 0 : WEATHER.p.rain;
     mesh.current.visible = rain > 0.01;
     const u = material.uniforms;
     u.uTime.value = clock.elapsedTime;
     u.uRain.value = rain;
-    u.uCenter.value.copy(store.player.pos);
+    u.uCenter.value.set(p.x, centerY.current, p.z);
     u.uWind.value.set(0.8, 0.6).multiplyScalar(WEATHER.p.wind);
     u.uFlash.value = WEATHER.flash;
   });

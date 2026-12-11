@@ -4,7 +4,8 @@ import { FIELD, heightAt, dikeT, outsideField, fbm, smoothstep } from '../lib/wo
 import { mulberry } from '../lib/palette.js';
 import { LAYOUT } from '../lib/layout.js';
 import { withSeasonTerrain } from '../lib/seasonShader.js';
-import { SU } from '../lib/seasons.js';
+import { SU, SEASON } from '../lib/seasons.js';
+import { SY } from '../lib/style.js';
 import { useFrame } from '@react-three/fiber';
 import { roadQuery, riverQuery, ROAD, RIVER } from '../lib/corridor.js';
 import { forestDensity } from '../lib/forest.js';
@@ -96,7 +97,12 @@ export function Terrain() {
 export function DikeTufts({ count = 30000 }) {
   const ref = useRef();
   const material = useMemo(() => new THREE.MeshLambertMaterial({ color: '#8fb04a', side: THREE.DoubleSide }), []);
-  useFrame(() => material.color.copy(SU.tufts)); // 田埂小草随季节变色，冬天覆雪发白
+  const afTuft = useMemo(() => new THREE.Color('#6aa884'), []);
+  useFrame(() => {
+    material.color.copy(SU.tufts);
+    const af = SY.a.value * (1 - SU.snow.value) * (SEASON.current === 'autumn' ? 0.25 : 1);
+    if (af > 0.001) material.color.lerp(afTuft, af * 0.8);
+  }); // 田埂小草随季节和午后画风变色
   const geometry = useMemo(() => {
     // 一小丛草：几片向外散开的细长叶片（比圆锥自然）
     const pos = [];

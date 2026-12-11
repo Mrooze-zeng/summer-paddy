@@ -7,7 +7,8 @@ import { toon, swaying, TOON_GRADIENT } from '../lib/materials.js';
 import { SU } from '../lib/seasons.js';
 import { TOD } from '../lib/palette.js';
 import { withSnow } from '../lib/seasonShader.js';
-import { useStyle } from '../lib/style.js';
+import { SY, useStyle } from '../lib/style.js';
+import { SEASON } from '../lib/seasons.js';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // ---------- 树 ----------
@@ -68,12 +69,18 @@ function InstancedMatrices({ matrices, geometry, material, castShadow = true, re
 
 function Trees({ list }) {
   const data = useMemo(() => buildTreeInstances(list), [list]);
-  const smooth = useStyle() === 'painterly';
+  const style = useStyle();
+  const smooth = style === 'painterly' || style === 'afternoon';
   const blob = useMemo(() => unitBlob(smooth), [smooth]);
   const canopies = useRef([]);
-  // 树冠颜色随季节变化；落光叶子时不再投影、也不渲染
+  const afCanopy = useMemo(() => ['#4c8f78', '#5fa484', '#397668'].map((hex) => new THREE.Color(hex)), []);
+  // 树冠颜色随季节和午后画风变化；落光叶子时不再投影、也不渲染
   useFrame(() => {
-    LEAVES.forEach((c, i) => CANOPY[c].color.copy(SU.canopy[i]));
+    const af = SY.a.value * (1 - SU.snow.value) * (SEASON.current === 'autumn' ? 0.25 : 1);
+    LEAVES.forEach((c, i) => {
+      CANOPY[c].color.copy(SU.canopy[i]);
+      if (af > 0.001) CANOPY[c].color.lerp(afCanopy[i], af * 0.85);
+    });
     const leafy = SU.leaf.value > 0.02, shadow = SU.leaf.value > 0.3;
     for (const m of canopies.current) if (m) { m.visible = leafy; m.castShadow = shadow; }
   });

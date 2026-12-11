@@ -10,6 +10,7 @@ import { FoliageField } from './FoliageField.jsx';
 import { SU } from '../lib/seasons.js';
 import { WU } from '../lib/weather.js';
 import { withSnow } from '../lib/seasonShader.js';
+import { SY } from '../lib/style.js';
 
 // ---------- 河水：顺流移动的波纹、天空倒影、岸边白沫，浅处能看见河底卵石 ----------
 const vertexShader = /* glsl */`
@@ -30,6 +31,7 @@ const fragmentShader = /* glsl */`
   uniform vec3 uSunDir, uZenith, uMid, uHorizon, uSun, uMud;
   uniform float uIce;
   uniform float uRain;
+  uniform float uAfternoon;
   varying vec2 vUv;
   varying vec3 vWorld;
   #include <fog_pars_fragment>
@@ -54,10 +56,10 @@ const fragmentShader = /* glsl */`
     vec3 sky = mix(uHorizon, uMid, smoothstep(0.0, 0.18, R.y));
     sky = mix(sky, uZenith, smoothstep(0.12, 0.7, R.y));
     vec3 deep = uMud * vec3(0.8, 1.05, 1.0);
-    vec3 col = mix(deep, sky * vec3(1.0, 0.96, 0.9), 0.25 + fres * 0.6);
+    vec3 col = mix(deep, sky * mix(vec3(1.0, 0.96, 0.9), vec3(0.95, 0.98, 1.0), uAfternoon), 0.25 + fres * 0.6);
     float shade = cloudShadow(vWorld.xz, uTime);
     col *= mix(1.0, shade, 0.6);
-    col += uSun * pow(max(dot(R, uSunDir), 0.0), 160.0) * 2.6 * smoothstep(0.8, 1.0, shade);
+    col += uSun * pow(max(dot(R, uSunDir), 0.0), 160.0) * mix(2.6, 0.45, uAfternoon) * smoothstep(0.8, 1.0, shade);
     // 岸边的细碎白沫
     float edge = 1.0 - abs(vUv.x * 2.0 - 1.0);
     float foam = smoothstep(0.16, 0.02, edge) * smoothstep(0.45, 0.75, n(vec2(vUv.x * 30.0, vUv.y * 2.0 - uTime * 1.5)));
@@ -118,6 +120,7 @@ export function RiverWater() {
       uCsStrength: TOD.cloudShadow,
       uIce: SU.ice,
       uRain: WU.rain,
+      uAfternoon: SY.a,
     });
     return { geometry, material };
   }, []);

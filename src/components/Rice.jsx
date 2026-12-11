@@ -70,7 +70,7 @@ function buildMeadow(count) {
 
 // 草地按插画风格的数量（多 40%）一次建好，经典风格只画其中 1/1.4，切换画风时不用重建
 const MEADOW_STYLE_BOOST = 1.4;
-const meadowKeep = (d) => keepByDistance(d) * (1 + (MEADOW_STYLE_BOOST - 1) * SY.k.value) / MEADOW_STYLE_BOOST;
+const meadowKeep = (d) => keepByDistance(d) * (1 + (MEADOW_STYLE_BOOST - 1) * Math.max(SY.k.value, SY.a.value)) / MEADOW_STYLE_BOOST;
 
 export function Meadow({ count = 60000 }) {
   const data = useMemo(() => buildMeadow(Math.round(count * MEADOW_STYLE_BOOST)), [count]);

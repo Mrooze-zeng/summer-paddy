@@ -2,7 +2,8 @@ import { useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { useStyle } from '../lib/style.js';
+import { SY, useStyle } from '../lib/style.js';
+import { SEASON } from '../lib/seasons.js';
 import { TOON_GRADIENT } from '../lib/materials.js';
 import { withSnow } from '../lib/seasonShader.js';
 import { SU } from '../lib/seasons.js';
@@ -132,7 +133,8 @@ export function Forest({ quality = 'high' }) {
     });
   }, [high]);
 
-  const smooth = useStyle() === 'painterly';
+  const style = useStyle();
+  const smooth = style === 'painterly' || style === 'afternoon';
   const geo = useMemo(() => ({ trunk: broadTrunk(), canopy: broadCanopy(smooth), conifer: coniferGeom(), shrub: shrubGeom(smooth) }), [smooth]);
   const mats = useMemo(() => {
     const conifer = forestMaterial('#3d6a3a');
@@ -147,11 +149,18 @@ export function Forest({ quality = 'high' }) {
 
   // 每帧同步季节颜色（树冠在阴影里成片显得更深，所以整体压暗一点）
   const tmp = useMemo(() => new THREE.Color(), []);
+  const afCanopy = useMemo(() => ['#4c8f78', '#5fa484', '#397668'].map((hex) => new THREE.Color(hex)), []);
+  const afShrub = useMemo(() => new THREE.Color('#285e58'), []);
   // 远处的灌木和树干小到看不清：离镜头 260 米以外的地块直接不画
   const details = useRef({});
   useFrame(({ camera }) => {
-    mats.canopy.forEach((m, i) => m.color.copy(SU.canopy[i]).multiplyScalar(0.82));
+    const af = SY.a.value * (1 - SU.snow.value) * (SEASON.current === 'autumn' ? 0.25 : 1);
+    mats.canopy.forEach((m, i) => {
+      m.color.copy(SU.canopy[i]).multiplyScalar(0.82);
+      if (af > 0.001) m.color.lerp(afCanopy[i], af * 0.85);
+    });
     mats.shrub.color.copy(SU.meadow.uMid.value).lerp(tmp.copy(SU.canopy[0]), 0.35).multiplyScalar(0.72);
+    if (af > 0.001) mats.shrub.color.lerp(afShrub, af * 0.85);
     for (const t of tiles) {
       const near = Math.hypot(t.center.x - camera.position.x, t.center.z - camera.position.z) < 260 + TILE * 0.5;
       for (const m of details.current[t.key] || []) if (m) m.visible = near;
