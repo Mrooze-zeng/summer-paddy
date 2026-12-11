@@ -80,16 +80,16 @@ const NOON = {
 };
 
 const AFTERNOON = {
-  zenith: '#248fd5', skyMid: '#6fc5f4', horizon: '#caf0fe', sun: '#fff5dd',
-  skyGlow: ['#ffe5c4', 0.16], belt: ['#000000', 0],
-  fog: '#c4e4f2',
-  sunLight: '#ffecd0', hemiSky: '#92d2f6', hemiGround: '#3e5750',
-  cloudLit: '#fffdf7', cloudShade: '#9cc0df', cloudWarm: '#ffe5c4', cloudRim: '#fff0d0',
+  zenith: '#469ee0', skyMid: '#88ccf2', horizon: '#cceafc', sun: '#fff4da',
+  skyGlow: ['#ffe7c4', 0.10], belt: ['#000000', 0],
+  fog: '#cbe6f5',
+  sunLight: '#fff3dd', hemiSky: '#98cff2', hemiGround: '#4a6462',
+  cloudLit: '#fff0cc', cloudShade: '#b8cde8', cloudWarm: '#ffe4b4', cloudRim: '#fff6df',
   streakNear: '#fff6e8', streakFar: '#fff6e8',
-  foliageTint: '#ffffff', foliageSun: '#ffe4ad', foliageGlow: ['#ffd88a', 0.85], waterMud: '#315d7f',
-  sunIntensity: 3.15, hemiIntensity: 0.80,
+  foliageTint: '#ffffff', foliageSun: '#ffe9b8', foliageGlow: ['#ffe2a0', 0.55], waterMud: '#4e79a6',
+  sunIntensity: 3.35, hemiIntensity: 0.92,
   streakCover: 0.0, streakAlpha: 0.0,
-  cloudShadow: 0.34, bloom: 0.0, fogNear: 50, fogFar: 540,
+  cloudShadow: 0.30, bloom: 0.0, fogNear: 65, fogFar: 620,
   glowMix: 0, night: 0, firefly: 0,
 };
 

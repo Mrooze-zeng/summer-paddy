@@ -58,7 +58,7 @@ function InstancedMatrices({ matrices, geometry, material, castShadow = true, re
 function Trees({ list, foliagePack }) {
   const data = useMemo(() => buildTreeInstances(list), [list]);
   const canopies = useRef([]);
-  const afCanopy = useMemo(() => ['#458c76', '#5aa083', '#317063'].map((hex) => new THREE.Color(hex)), []);
+  const afCanopy = useMemo(() => ['#4ba27e', '#64b68e', '#347d6c'].map((hex) => new THREE.Color(hex)), []);
   useFrame(() => {
     const af = SY.a.value * SU.greenShift.value;
     LEAVES.forEach((c, i) => {

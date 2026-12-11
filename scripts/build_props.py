@@ -193,7 +193,7 @@ def build_hut():
     # 墙体 + 石基座 + 石阶
     body_parts.append(make_box("hut_plinth", (4.22, 3.42, 0.24), (0, 0, 0.12), color="#928b7e", bevel=0.02))
     body_parts.append(make_box("hut_step", (1.28, 0.45, 0.16), (0, -1.86, 0.08), color="#a39b8c", bevel=0.02))
-    body_parts.append(make_box("hut_wall", (3.96, 3.16, 2.25), (0, 0, 1.32), color="#e9dcc0", bevel=0.03))
+    body_parts.append(make_box("hut_wall", (3.96, 3.16, 2.25), (0, 0, 1.32), color="#ccb4ac", bevel=0.03))
     # 四角立柱与屋檐木梁
     for sx in (-1.94, 1.94):
         for sy in (-1.54, 1.54):
@@ -276,7 +276,7 @@ def build_hut():
     mod.offset = 1.0
     bpy.context.view_layer.objects.active = roof_main
     bpy.ops.object.modifier_apply(modifier=mod.name)
-    set_vcolor(roof_main, "#8a4b37")
+    set_vcolor(roof_main, "#e47860")
     roof_parts.append(roof_main)
 
     # 叠层木瓦楞条（增加斜顶层次细节）
@@ -285,13 +285,13 @@ def build_hut():
             u = (r + 0.5) / 5.0
             ry = sy_sign * (d * (1.0 - u) + 0.05)
             rz = z0 + (z1 - z0) * u + 0.13
-            roof_parts.append(make_box(f"shingle_{sy_sign}_{r}", (w * 1.92, 0.12, 0.055), (0, ry, rz), rot=(sy_sign * -0.66, 0, 0), color="#7c4230"))
+            roof_parts.append(make_box(f"shingle_{sy_sign}_{r}", (w * 1.92, 0.12, 0.055), (0, ry, rz), rot=(sy_sign * -0.66, 0, 0), color="#cf6952"))
 
     # 屋脊瓦 + 山墙三角形填实 + 砖石烟囱
-    roof_parts.append(make_cyl("hut_ridge", (-2.26, 0, 3.96), (2.26, 0, 3.96), 0.12, 0.12, 10, color="#6d3a2a"))
+    roof_parts.append(make_cyl("hut_ridge", (-2.26, 0, 3.96), (2.26, 0, 3.96), 0.12, 0.12, 10, color="#be5c47"))
     # 山墙三角形
     for sx in (-1.94, 1.94):
-        gb = make_box(f"gable_{sx}", (0.12, 2.95, 1.35), (sx, 0, 2.95), color="#e0d0b0")
+        gb = make_box(f"gable_{sx}", (0.12, 2.95, 1.35), (sx, 0, 2.95), color="#ccb4ac")
         # 收敛顶部贴合坡度
         for v in gb.data.vertices:
             if v.co.z > 3.1:

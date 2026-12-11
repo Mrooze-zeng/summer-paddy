@@ -19,13 +19,13 @@ function asphaltTexture() {
   c.width = W; c.height = H;
   const ctx = c.getContext('2d');
   const rand = mulberry(31337);
-  ctx.fillStyle = '#4b4a4e';
+  ctx.fillStyle = '#9aa6b4';
   ctx.fillRect(0, 0, W, H);
-  // 细碎的沥青颗粒
-  for (let i = 0; i < 9000; i++) {
-    const v = 60 + Math.floor(rand() * 50);
-    ctx.fillStyle = `rgba(${v},${v},${v + 3},${0.25 + rand() * 0.35})`;
-    ctx.fillRect(rand() * W, rand() * H, 1 + rand() * 1.5, 1 + rand() * 1.5);
+  // 细腻的浅灰蓝粉彩路面质感
+  for (let i = 0; i < 6500; i++) {
+    const v = 138 + Math.floor(rand() * 26);
+    ctx.fillStyle = `rgba(${v},${v + 6},${v + 14},${0.16 + rand() * 0.22})`;
+    ctx.fillRect(rand() * W, rand() * H, 1 + rand() * 1.4, 1 + rand() * 1.4);
   }
   // 车轮压出的浅色磨痕（每条车道两道）
   for (const u of [0.17, 0.36, 0.64, 0.83]) {

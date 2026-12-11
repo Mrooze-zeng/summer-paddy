@@ -112,8 +112,8 @@ export function Forest({ quality = 'high' }) {
 
   // 每帧同步季节颜色（贴近 Summer Afternoon 翠青绿林色调）
   const tmp = useMemo(() => new THREE.Color(), []);
-  const afCanopy = useMemo(() => ['#3f9478', '#5aad8a', '#2c6e60'].map((hex) => new THREE.Color(hex)), []);
-  const afShrub = useMemo(() => new THREE.Color('#2c6e60'), []);
+  const afCanopy = useMemo(() => ['#4ba27e', '#64b68e', '#347d6c'].map((hex) => new THREE.Color(hex)), []);
+  const afShrub = useMemo(() => new THREE.Color('#285e54'), []);
   // 远处的灌木和树干小到看不清：离镜头 260 米以外的地块直接不画
   const details = useRef({});
   const lastCam = useRef({ x: 1e9, z: 1e9 });

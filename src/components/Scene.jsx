@@ -53,11 +53,11 @@ export function Scene({ season, onRiceCount, quality = 'high', dpr = 1, onDpr })
     stepTimeOfDay(Math.min(dt, 0.1));
     // 午后风格：拉大阳光与冷色天光比（冷青阴影 + 暖奶油受光），呈现清透立体质感
     sun.current.color.copy(PALETTE.sunLight);
-    sun.current.intensity = TOD.sunIntensity * 0.85;
-    sun.current.shadow.radius = 2.0;
+    sun.current.intensity = TOD.sunIntensity * 0.92;
+    sun.current.shadow.radius = 1.0;
     hemi.current.color.copy(PALETTE.hemiSky);
     hemi.current.groundColor.copy(PALETTE.hemiGround);
-    hemi.current.intensity = TOD.hemiIntensity * 0.72;
+    hemi.current.intensity = TOD.hemiIntensity * 0.78;
     if (scene.fog) {
       scene.fog.color.copy(PALETTE.fog);
       scene.fog.near = TOD.fogNear * 1.9;

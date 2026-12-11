@@ -30,8 +30,8 @@ function makeRampTex(fn) {
   tex.needsUpdate = true;
   return tex;
 }
-export const TOON_RAMP = makeRampTex((t) => 0.46 + 0.54 * ss(0.22, 0.62, t));
-export const CHAR_RAMP = makeRampTex((t) => 0.52 + 0.48 * ss(0.18, 0.58, t));
+export const TOON_RAMP = makeRampTex((t) => 0.50 + 0.50 * ss(0.42, 0.52, t));
+export const CHAR_RAMP = makeRampTex((t) => 0.54 + 0.46 * ss(0.36, 0.48, t));
 
 // 午后风格不使用反向外壳描边
 export function onStyleOutline(fn) { fn(0); }

@@ -15,7 +15,7 @@ const SEASON_STYLE = {
     visible: new Set(['char_head_hands', 'char_bare_limbs', 'outfit_hat_straw', 'outfit_top_short', 'outfit_bottom_shorts', 'outfit_shoes_sandals']),
   },
   summer: {
-    top: '#fff3e0', bottom: '#699265', accent: '#3c6f6a', scarf: '#3c6f6a', useRampShirt: 1,
+    top: '#fff3e0', bottom: '#9c6482', accent: '#7b6284', scarf: '#7b6284', useRampShirt: 1,
     visible: new Set(['char_head_hands', 'char_bare_limbs', 'outfit_hat_straw', 'outfit_top_short', 'outfit_bottom_shorts', 'outfit_shoes_sandals']),
   },
   autumn: {

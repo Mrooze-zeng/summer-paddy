@@ -20,11 +20,9 @@ function puffsToGeometry(puffs, rand, flatBottom = true) {
     const seed = rand() * 100;
     for (let k = 0; k < pos.count; k++) {
       const vx = pos.getX(k), vy = pos.getY(k), vz = pos.getZ(k);
-      // 团块感：低频 + 高频的凸起
-      const bump = 1 + 0.16 * Math.sin(vx * 3.1 + seed) * Math.sin(vy * 2.7 + seed * 1.3) * Math.sin(vz * 3.3 - seed)
-                     + 0.06 * Math.sin(vx * 9.0 + vz * 7.0 + seed);
-      let wy = y + vy * r * 0.82 * bump;
-      if (flatBottom && wy < 0) wy = wy * 0.06; // 平底
+      const bump = 1 + 0.07 * Math.sin(vx * 2.7 + seed) * Math.cos(vz * 2.9 - seed);
+      let wy = y + vy * r * 0.86 * bump;
+      if (flatBottom && wy < 0) wy = wy * 0.04; // 平底
       pos.setXYZ(k, x + vx * r * bump, wy, z + vz * r * bump);
     }
     g.computeVertexNormals();
@@ -96,28 +94,24 @@ const cloudFragment = /* glsl */`
   void main(){
     vec3 N = normalize(vN);
     vec3 V = normalize(cameraPosition - vWorld);
-    float ndl = dot(N, uSunDir) * 0.5 + 0.5;               // 包裹光照，明暗过渡柔和
-    float bands = smoothstep(0.25, 0.75, ndl);
+    float ndl = dot(N, uSunDir) * 0.5 + 0.5;               // Summer Afternoon 两阶平涂云影
+    float bands = smoothstep(0.38, 0.56, ndl);
     vec3 col = mix(uShade, uLit, bands);
-    col = mix(uWarm, col, smoothstep(0.0, 0.45, vH));        // 云底透出暖色
-    // 黄昏：太阳低于云底，云的下表面被照得通红（火烧云）；越靠近太阳方向越亮
+    col = mix(uWarm, col, smoothstep(0.0, 0.32, vH));        // 云底柔和奶油杏色
     float dusk = 1.0 - smoothstep(0.08, 0.28, uSunDir.y);
-    col += uWarm * max(-N.y, 0.0) * dusk * 0.9;
+    col += uWarm * max(-N.y, 0.0) * dusk * 0.85;
     vec2 toCloud = normalize(vWorld.xz - cameraPosition.xz);
     float sunward = dot(toCloud, normalize(uSunDir.xz)) * 0.5 + 0.5;
-    col *= mix(1.0, mix(0.6, 1.35, pow(sunward, 1.5)), dusk);
-    // 逆光时的柔和轮廓：控制在 1.0 以内，避免被 Bloom 误判成白霓虹光晕
+    col *= mix(1.0, mix(0.6, 1.30, pow(sunward, 1.5)), dusk);
     float facing = 1.0 - max(dot(N, V), 0.0);
     float back = pow(max(dot(-V, uSunDir), 0.0), 3.0);
-    col += uRim * pow(facing, 3.0) * (0.08 + back * 0.32);
-    // 云底与边缘融进地平线天色，营造 Summer Afternoon 的蓬松手绘大云感
+    col += uRim * pow(facing, 3.0) * (0.04 + back * 0.18);
     vec3 dir = normalize(vWorld - cameraPosition);
     vec3 sky = mix(uHorizon, uMid, smoothstep(0.0, 0.18, dir.y));
-    col = mix(col, sky, smoothstep(0.28, 0.0, vH) * 0.42);
-    col = mix(col, sky, pow(facing, 4.0) * 0.55);
-    // 越远越淡（空气透视）
+    col = mix(col, sky, smoothstep(0.22, 0.0, vH) * 0.45);
+    col = mix(col, sky, pow(facing, 4.5) * 0.40);
     float dist = length(vWorld.xz - cameraPosition.xz);
-    col = mix(col, sky, smoothstep(350.0, 900.0, dist) * 0.55);
+    col = mix(col, sky, smoothstep(420.0, 950.0, dist) * 0.45);
     gl_FragColor = vec4(col, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>

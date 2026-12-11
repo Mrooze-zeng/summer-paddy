@@ -118,9 +118,9 @@ const fragmentShader = /* glsl */`
     if (uAfternoon > 0.001 && uGreenShift > 0.001) {
       float rampID = 58.0 + step(0.75, vHue);
       float rampY = 1.0 - rampID * 0.01 + 0.005;
-      float rx = clamp(mix(0.28, 0.96, shade * (0.38 + 0.62 * vT)) + vGust * 0.14, 0.05, 0.98);
+      float rx = clamp(mix(0.28, 0.98, shade * (0.38 + 0.62 * vT)) + vGust * 0.14, 0.05, 0.98);
       vec3 rCol = texture2D(tRamp, vec2(rx, rampY)).rgb;
-      rCol *= mix(0.84, 1.24, smoothstep(0.0, 0.78, vT));
+      rCol *= mix(0.86, 1.32, smoothstep(0.0, 0.72, vT));
       rCol *= (0.90 + vHue * 0.16) * uTint;
       rCol += uGlow * g * 0.65;
       col = mix(col, rCol, uAfternoon * uGreenShift * (1.0 - uSnow));

@@ -54,7 +54,7 @@ export default function App() {
     <>
       <Canvas
         id="scene"
-        shadows="percentage"
+        shadows
         dpr={dpr}
         gl={{ antialias: false, powerPreference: 'high-performance', toneMapping: THREE.NoToneMapping }}
         camera={{ fov: 48, near: 0.1, far: 2000, position: [store.player.pos.x + 4.4, store.player.pos.y + 2.4, store.player.pos.z + 4.4] }}
