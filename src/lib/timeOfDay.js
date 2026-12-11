@@ -161,20 +161,22 @@ export function applyTimeOfDay(hour) {
   const afDay = SY.a.value * (1 - TOD.night) * (1 - TOD.glowMix.value * 0.75);
   if (afDay > 0.001) {
     PALETTE.zenith.lerp(tmpA.set('#248fd5'), afDay);
-    PALETTE.skyMid.lerp(tmpA.set('#87ccf2'), afDay);
+    PALETTE.skyMid.lerp(tmpA.set('#84c8f0'), afDay);
     PALETTE.horizon.lerp(tmpA.set('#caf0fe'), afDay);
-    PALETTE.skyGlow.lerp(tmpA.set('#ffe5c4').multiplyScalar(0.06), afDay);
+    PALETTE.skyGlow.lerp(tmpA.set('#ffe5c4').multiplyScalar(0.05), afDay);
     PALETTE.fog.lerp(tmpA.set('#cce8f8'), afDay);
-    PALETTE.sunLight.lerp(tmpA.set('#fff9ee'), afDay);
-    PALETTE.hemiSky.lerp(tmpA.set('#b6dff8'), afDay);
-    PALETTE.hemiGround.lerp(tmpA.set('#6d927e'), afDay);
-    PALETTE.cloudLit.lerp(tmpA.set('#ffe5c4'), afDay);
-    PALETTE.cloudShade.lerp(tmpA.set('#b7cbe0'), afDay);
-    PALETTE.cloudWarm.lerp(tmpA.set('#f6d6b4'), afDay);
-    PALETTE.foliageTint.lerp(tmpA.set('#eaf8f2'), afDay);
-    PALETTE.foliageSun.lerp(tmpA.set('#f7f3d8'), afDay);
-    PALETTE.foliageGlow.lerp(tmpA.set('#e8efb8').multiplyScalar(0.45), afDay);
-    PALETTE.waterMud.lerp(tmpA.set('#4b7296'), afDay);
+    PALETTE.sunLight.lerp(tmpA.set('#fff5dc'), afDay);
+    PALETTE.hemiSky.lerp(tmpA.set('#86c0eb'), afDay);
+    PALETTE.hemiGround.lerp(tmpA.set('#446b64'), afDay);
+    PALETTE.cloudLit.lerp(tmpA.set('#ffe3be'), afDay);
+    PALETTE.cloudShade.lerp(tmpA.set('#b4c9e4'), afDay);
+    PALETTE.cloudWarm.lerp(tmpA.set('#ffd6ac'), afDay);
+    PALETTE.cloudRim.lerp(tmpA.set('#fff2dc').multiplyScalar(0.85), afDay);
+    PALETTE.foliageTint.lerp(tmpA.set('#ebf8f2'), afDay);
+    PALETTE.foliageSun.lerp(tmpA.set('#fff0c4'), afDay);
+    PALETTE.foliageGlow.lerp(tmpA.set('#f4eead').multiplyScalar(0.45), afDay);
+    PALETTE.waterMud.lerp(tmpA.set('#567da6'), afDay);
+    TOD.cloudShadow.value = Math.max(TOD.cloudShadow.value, 0.42 * afDay);
   }
 
   const st = SEASON.tint;

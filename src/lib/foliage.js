@@ -89,26 +89,25 @@ const fragmentShader = /* glsl */`
   #include <fog_pars_fragment>
   ${CLOUD_SHADOW_GLSL}
   void main(){
-    float sf = clamp(uStyle + uAfternoon * 0.85, 0.0, 1.0);
-    vec3 col = mix(uBase, uMid, smoothstep(0.0, 0.55, vT));
-    col = mix(col, uTip, smoothstep(0.5, 1.0, vT) * (0.45 + vHue * 0.5));
-    col *= mix(0.85 + vHue * 0.25, 0.95 + vHue * 0.1, sf);   // 插画 / 午后风格：每丛之间颜色差异小，成片更统一
-    col += uSun * vGust * vT * mix(0.22, 0.32, sf);  // 稻浪亮色波纹
-    col *= mix(mix(0.42, 0.68, sf), 1.0, smoothstep(0.0, 0.35, vT));    // 根部遮蔽更浅
-    // 插画 / 午后风格：叶片整体带一点暖色的透光感
-    col += uGlow * sf * 0.06 * vT;
+    float sf = clamp(uStyle + uAfternoon * 0.65, 0.0, 1.0);
+    vec3 col = mix(uBase, uMid, smoothstep(0.0, 0.52, vT));
+    col = mix(col, uTip, smoothstep(0.48, 1.0, vT) * (0.45 + vHue * 0.5));
+    col *= mix(0.86 + vHue * 0.24, 0.92 + vHue * 0.14, sf);
+    col += uSun * vGust * vT * mix(0.24, 0.36, sf);  // 稻浪阳光高光波纹
+    // 冷青深根部阴影 → 暖润受光叶尖，增强草丛立体层次
+    col *= mix(vec3(0.38, 0.52, 0.52), vec3(1.04, 1.02, 0.94), smoothstep(0.0, 0.46, vT));
+    col += uGlow * sf * 0.05 * vT;
     col = mix(col, vec3(0.92, 0.94, 0.97), uSnow * smoothstep(0.25, 0.95, vT) * (0.55 + vHue * 0.3)); // 冬天叶尖积雪
-    // 逆光透光：叶尖发出暖色的光（亮度 > 1，交给辉光处理）
+    // 逆光透光与云影明暗对比（云影下偏冷青）
     float shade = cloudShadow(vXZ, uTime);
-    col *= shade * uTint;
+    col *= mix(vec3(0.76, 0.90, 0.96), vec3(1.0), shade) * uTint;
     float tipGlow = pow(vT, 1.6) * vBack * smoothstep(0.75, 1.0, shade);
     float g = tipGlow * (0.6 + vGust * 0.6) * smoothstep(0.5, 6.0, vDepth);
     col *= 1.0 - clamp(g, 0.0, 1.0) * uGlowMix * 0.7;
     col += uGlow * g;
-    // 午后风格：向 Summer Afternoon 的清透鼠尾草/薄荷粉彩绿偏移，同时压住过高曝光保留层次
     if (uAfternoon > 0.001) {
-      vec3 jade = vec3(col.r * 0.76, col.g * 0.98, max(col.b, col.g * 0.50));
-      col = mix(col, jade * 0.78, uAfternoon * (1.0 - 0.65 * uSnow));
+      vec3 jade = vec3(col.r * 0.74, col.g * 0.98, max(col.b, col.g * 0.52));
+      col = mix(col, jade * 0.86, uAfternoon * (1.0 - 0.65 * uSnow));
     }
     gl_FragColor = vec4(col, 1.0);
     #include <tonemapping_fragment>

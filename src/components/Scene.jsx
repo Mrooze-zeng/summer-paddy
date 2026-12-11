@@ -48,17 +48,17 @@ export function Scene({ season, onRiceCount, quality = 'high', dpr = 1, onDpr })
     windUniforms.uWindAmp.value = WU.wind.value;   // 天气决定风力（树冠摆动幅度）
     // 24 小时 / 季节 / 天气：配色在 timeOfDay 里统一计算，这里同步灯光和雾
     stepTimeOfDay(Math.min(dt, 0.1));
-    // 午后风格：匹配 Linear + 3D LUT 通透明亮曝光，保持清晰软边阴影
+    // 午后风格：拉大阳光与冷色天光比（冷青阴影 + 暖奶油受光），呈现清透立体质感
     sun.current.color.copy(PALETTE.sunLight);
-    sun.current.intensity = TOD.sunIntensity * (1 - 0.44 * (1 - 0.45 * TOD.night));
-    sun.current.shadow.radius = 1.8;
+    sun.current.intensity = TOD.sunIntensity * (1 - 0.30 * (1 - 0.42 * TOD.night));
+    sun.current.shadow.radius = 1.6;
     hemi.current.color.copy(PALETTE.hemiSky);
-    hemi.current.groundColor.copy(PALETTE.hemiGround).lerp(PALETTE.sunLight, 0.18);
-    hemi.current.intensity = TOD.hemiIntensity * (1 - 0.22 * (1 - 0.5 * TOD.night));
+    hemi.current.groundColor.copy(PALETTE.hemiGround);
+    hemi.current.intensity = TOD.hemiIntensity * (1 - 0.40 * (1 - 0.45 * TOD.night));
     if (scene.fog) {
       scene.fog.color.copy(PALETTE.fog);
-      scene.fog.near = TOD.fogNear * 1.55;
-      scene.fog.far = TOD.fogFar * 1.45;
+      scene.fog.near = TOD.fogNear * 1.45;
+      scene.fog.far = TOD.fogFar * 1.35;
     }
   });
 

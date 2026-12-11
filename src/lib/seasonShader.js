@@ -57,9 +57,10 @@ export function withSeasonTerrain(material) {
         diffuseColor.rgb *= mix(vec3(1.0), uGrassTint, vGrass);
         float snowK = snowCover(vWPos, normalize(vWN));
         if (uAfternoon > 0.001) {
-          vec3 afGrass = vec3(diffuseColor.r * 0.82 + 0.05, diffuseColor.g * 1.0 + 0.05, max(diffuseColor.b, diffuseColor.g * 0.66) + 0.06);
-          vec3 afDirt = vec3(diffuseColor.r * 0.95 + 0.06, diffuseColor.g * 0.96 + 0.06, diffuseColor.b * 1.05 + 0.06);
-          diffuseColor.rgb = mix(diffuseColor.rgb, mix(afDirt, afGrass, vGrass), uAfternoon * (1.0 - snowK) * 0.82);
+          float grain = (snNoise(vWPos.xz * 2.4) - 0.5) * 0.09;
+          vec3 afGrass = vec3(diffuseColor.r * 0.72 + 0.02, diffuseColor.g * 0.98 + 0.02, max(diffuseColor.b, diffuseColor.g * 0.58) + 0.03);
+          vec3 afDirt = vec3(diffuseColor.r * 1.18 + 0.08, diffuseColor.g * 1.08 + 0.06, diffuseColor.b * 0.96 + 0.04);
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(afDirt, afGrass, vGrass) * (1.0 + grain), uAfternoon * (1.0 - snowK) * 0.88);
         }
         diffuseColor.rgb = mix(diffuseColor.rgb, ${SNOW_COLOR}, snowK);
         diffuseColor.rgb *= 1.0 - 0.3 * uWet * (1.0 - snowK);   // 淋湿的地面颜色更深`)

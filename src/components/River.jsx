@@ -56,9 +56,11 @@ const fragmentShader = /* glsl */`
     vec3 sky = mix(uHorizon, uMid, smoothstep(0.0, 0.18, R.y));
     sky = mix(sky, uZenith, smoothstep(0.12, 0.7, R.y));
     vec3 deep = uMud * vec3(0.8, 1.05, 1.0);
-    vec3 col = mix(deep, sky * mix(vec3(1.0, 0.96, 0.9), vec3(0.95, 0.98, 1.0), uAfternoon), 0.25 + fres * 0.6);
+    vec3 col = mix(deep, sky * mix(vec3(1.0, 0.96, 0.9), vec3(0.96, 0.99, 1.0), uAfternoon), 0.28 + fres * 0.62);
     float shade = cloudShadow(vWorld.xz, uTime);
     col *= mix(1.0, shade, 0.6);
+    float waveGlint = smoothstep(1.08, 1.28, a) * (1.0 - uIce);
+    col += vec3(0.95, 0.98, 1.0) * waveGlint * 0.35 * uAfternoon * shade;
     col += uSun * pow(max(dot(R, uSunDir), 0.0), 160.0) * mix(2.6, 0.45, uAfternoon) * smoothstep(0.8, 1.0, shade);
     // 岸边的细碎白沫
     float edge = 1.0 - abs(vUv.x * 2.0 - 1.0);

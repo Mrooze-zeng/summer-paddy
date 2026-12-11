@@ -149,16 +149,16 @@ export function Forest({ quality = 'high' }) {
 
   // 每帧同步季节颜色（树冠在阴影里成片显得更深，所以整体压暗一点）
   const tmp = useMemo(() => new THREE.Color(), []);
-  const afCanopy = useMemo(() => ['#4c8f78', '#5fa484', '#397668'].map((hex) => new THREE.Color(hex)), []);
-  const afShrub = useMemo(() => new THREE.Color('#285e58'), []);
+  const afCanopy = useMemo(() => ['#3f8672', '#529b80', '#2e6c60'].map((hex) => new THREE.Color(hex)), []);
+  const afShrub = useMemo(() => new THREE.Color('#235652'), []);
   // 远处的灌木和树干小到看不清：离镜头 260 米以外的地块直接不画
   const details = useRef({});
   const lastCam = useRef({ x: 1e9, z: 1e9 });
   useFrame(({ camera }) => {
     const af = SY.a.value * (1 - SU.snow.value) * (SEASON.current === 'autumn' ? 0.25 : 1);
     mats.canopy.forEach((m, i) => {
-      m.color.copy(SU.canopy[i]).multiplyScalar(0.82);
-      if (af > 0.001) m.color.lerp(afCanopy[i], af * 0.85);
+      m.color.copy(SU.canopy[i]).multiplyScalar(0.88);
+      if (af > 0.001) m.color.lerp(afCanopy[i], af * 0.9);
     });
     mats.shrub.color.copy(SU.meadow.uMid.value).lerp(tmp.copy(SU.canopy[0]), 0.35).multiplyScalar(0.72);
     if (af > 0.001) mats.shrub.color.lerp(afShrub, af * 0.85);

@@ -81,8 +81,8 @@ const afternoonLUTShader = /* glsl */`
   }
   void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
     vec3 c = max(inputColor.rgb, vec3(0.0));
-    c = c / (1.0 + 0.14 * max(c - 0.88, vec3(0.0)));
-    float intensity = uLUTLoaded * mix(0.95, 0.42, uNight);
+    c = c / (1.0 + 0.08 * max(c - 0.94, vec3(0.0)));
+    float intensity = uLUTLoaded * mix(1.0, 0.45, uNight);
     outputColor = vec4(apply3DLUTTetrahedral(c, tLUT, uLUTSize, intensity), inputColor.a);
   }`;
 

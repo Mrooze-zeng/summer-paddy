@@ -73,13 +73,13 @@ function Trees({ list }) {
   const smooth = style === 'painterly' || style === 'afternoon';
   const blob = useMemo(() => unitBlob(smooth), [smooth]);
   const canopies = useRef([]);
-  const afCanopy = useMemo(() => ['#4c8f78', '#5fa484', '#397668'].map((hex) => new THREE.Color(hex)), []);
+  const afCanopy = useMemo(() => ['#458c76', '#5aa083', '#317063'].map((hex) => new THREE.Color(hex)), []);
   // 树冠颜色随季节和午后画风变化；落光叶子时不再投影、也不渲染
   useFrame(() => {
     const af = SY.a.value * (1 - SU.snow.value) * (SEASON.current === 'autumn' ? 0.25 : 1);
     LEAVES.forEach((c, i) => {
       CANOPY[c].color.copy(SU.canopy[i]);
-      if (af > 0.001) CANOPY[c].color.lerp(afCanopy[i], af * 0.85);
+      if (af > 0.001) CANOPY[c].color.lerp(afCanopy[i], af * 0.9);
     });
     const leafy = SU.leaf.value > 0.02, shadow = SU.leaf.value > 0.3;
     for (const m of canopies.current) if (m) { m.visible = leafy; m.castShadow = shadow; }

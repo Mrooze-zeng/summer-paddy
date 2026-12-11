@@ -47,9 +47,12 @@ const fragmentShader = /* glsl */`
     float fres = pow(1.0 - max(dot(N, V), 0.0), 4.0);
     vec3 sky = mix(uHorizon, uMid, smoothstep(0.0, 0.18, R.y));
     sky = mix(sky, uZenith, smoothstep(0.12, 0.7, R.y));
-    vec3 col = mix(uMud, sky * mix(vec3(1.0, 0.95, 0.85), vec3(0.95, 0.98, 1.0), uAfternoon), 0.18 + fres * 0.55);
+    vec3 col = mix(uMud, sky * mix(vec3(1.0, 0.95, 0.85), vec3(0.96, 0.99, 1.0), uAfternoon), 0.24 + fres * 0.58);
     float shade = cloudShadow(vWorld.xz, uTime);
     col *= mix(1.0, shade, 0.6);
+    // 水平海面/水面亮波纹线，呈现 Summer Afternoon 的晴朗水光质感
+    float waveGlint = smoothstep(1.08, 1.28, a) * (1.0 - uIce);
+    col += vec3(0.95, 0.98, 1.0) * waveGlint * 0.32 * uAfternoon * shade;
     col += uSun * pow(max(dot(R, uSunDir), 0.0), 220.0) * mix(3.0, 0.45, uAfternoon) * smoothstep(0.8, 1.0, shade);   // 太阳碎光（午后更柔和）
 
     // 冬天结冰：白蓝色冰面、细裂纹、斑驳的积雪，几乎不反光

@@ -106,14 +106,15 @@ const cloudFragment = /* glsl */`
     vec2 toCloud = normalize(vWorld.xz - cameraPosition.xz);
     float sunward = dot(toCloud, normalize(uSunDir.xz)) * 0.5 + 0.5;
     col *= mix(1.0, mix(0.6, 1.35, pow(sunward, 1.5)), dusk);
-    // 逆光时的银边：视线朝向太阳，云的轮廓发亮
+    // 逆光时的柔和轮廓：控制在 1.0 以内，避免被 Bloom 误判成白霓虹光晕
     float facing = 1.0 - max(dot(N, V), 0.0);
     float back = pow(max(dot(-V, uSunDir), 0.0), 3.0);
-    col += uRim * pow(facing, 3.0) * (0.35 + back * 2.2);
-    // 轮廓边缘融进天空色，模拟云边的柔软
+    col += uRim * pow(facing, 3.0) * (0.08 + back * 0.32);
+    // 云底与边缘融进地平线天色，营造 Summer Afternoon 的蓬松手绘大云感
     vec3 dir = normalize(vWorld - cameraPosition);
     vec3 sky = mix(uHorizon, uMid, smoothstep(0.0, 0.18, dir.y));
-    col = mix(col, sky, pow(facing, 5.0) * 0.55);
+    col = mix(col, sky, smoothstep(0.28, 0.0, vH) * 0.42);
+    col = mix(col, sky, pow(facing, 4.0) * 0.55);
     // 越远越淡（空气透视）
     float dist = length(vWorld.xz - cameraPosition.xz);
     col = mix(col, sky, smoothstep(350.0, 900.0, dist) * 0.55);
@@ -186,7 +187,7 @@ export function Clouds({ count = 28 }) {
       const v = ss(c.rank, c.rank + 0.12, w.cloudCount);
       m.visible = v > 0.01;
       if (!m.visible) return;
-      const s = c.s * w.cloudScale * (0.35 + 0.65 * v);
+      const s = c.s * w.cloudScale * (0.35 + 0.65 * v) * 1.35;
       m.scale.set(s, s * c.sy * w.cloudFlat, s);
       m.position.set(c.x, c.y + w.cloudLower, c.z);
     });
