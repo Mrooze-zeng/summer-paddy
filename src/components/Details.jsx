@@ -14,7 +14,7 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Eule
 const _s = new THREE.Vector3(), _p = new THREE.Vector3(), _c = new THREE.Color();
 
 // ---------- 野花：田埂和田边草地上的小白花、黄花、紫花 ----------
-export function Wildflowers({ count = 5000 }) {
+export function Wildflowers({ count = 2400 }) {
   const heads = useRef(), stems = useRef();
   const placed = useRef(0);
   // 季节：春天开满、夏天七成、秋天零星、冬天没有（实例本身是随机顺序，取前 N 个即均匀变少）
@@ -23,7 +23,7 @@ export function Wildflowers({ count = 5000 }) {
     if (heads.current.count !== n) heads.current.count = stems.current.count = n;
   });
   const geos = useMemo(() => {
-    const head = new THREE.IcosahedronGeometry(0.055, 0);
+    const head = new THREE.IcosahedronGeometry(0.068, 0);
     head.scale(1, 0.55, 1);
     const stem = new THREE.CylinderGeometry(0.006, 0.008, 1, 3);
     stem.translate(0, 0.5, 0);
@@ -76,10 +76,10 @@ export function Wildflowers({ count = 5000 }) {
 }
 
 // ---------- 浮萍：贴着田埂边缘漂在水面上 ----------
-export function Duckweed({ count = 9000 }) {
+export function Duckweed({ count = 4500 }) {
   const ref = useRef();
   const geo = useMemo(() => {
-    const g = new THREE.CircleGeometry(0.06, 6);
+    const g = new THREE.CircleGeometry(0.075, 5);
     g.rotateX(-Math.PI / 2);
     return g;
   }, []);

@@ -9,11 +9,11 @@ import { corridorClearance } from './corridor.js';
 //   - 避开公路、小河、电线杆和太陡的坡
 
 export const FOREST_PARAMS = {
-  spacing: 4.2,        // 树的候选点间距（米），越小越密
-  shrubSpacing: 4.6,   // 灌木的候选点间距
+  spacing: 6.2,        // 树的候选点间距（米），平衡森林密度与三角形开销
+  shrubSpacing: 6.8,   // 灌木的候选点间距
   inner: 98,           // 从离中心多远开始长树
   full: 175,           // 到这里达到正常密度
-  edge: 372,           // 地形边缘
+  edge: 350,           // 地形边缘
 };
 
 const P = FOREST_PARAMS;
@@ -57,7 +57,7 @@ function build(scale = 1) {
       const r = Math.hypot(x, z);
       const far = 1 + 0.9 * smoothstep(170, 370, r);             // 远处的树略大，免得糊成一片
       const isConifer = rand() < 0.12 + 0.75 * smoothstep(18, 55, h);
-      const s = (0.75 + rand() * 0.6) * far;
+      const s = (0.9 + rand() * 0.68) * far;
       const tone = 0.82 + rand() * 0.3;
       const item = { x, y: h - 0.15, z, s, sy: s * (0.85 + rand() * 0.35), rot: rand() * Math.PI * 2, tone };
       if (isConifer) conifer.push(item);

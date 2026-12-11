@@ -11,7 +11,7 @@ import { roadQuery, riverQuery, ROAD, RIVER } from '../lib/corridor.js';
 import { forestDensity } from '../lib/forest.js';
 
 function buildTerrainGeometry() {
-  const size = 760, seg = 460;
+  const size = 760, seg = 240;
   const geo = new THREE.PlaneGeometry(size, size, seg, seg);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position;
@@ -36,7 +36,7 @@ function buildTerrainGeometry() {
 
   // 顶点分布：稻田（±78 米）内均匀加密到约 0.55 米一格，田埂的圆润截面才能表现出来；
   // 田外间距逐渐放大，到地形边缘约 6 米一格
-  const half = seg / 2, inner = 142, innerSize = 78, outerSegs = half - inner, outerSize = size / 2 - innerSize;
+  const half = seg / 2, inner = 86, innerSize = 78, outerSegs = half - inner, outerSize = size / 2 - innerSize;
   const step0 = innerSize / inner, grow = (outerSize - step0 * outerSegs) / (outerSegs * outerSegs);
   const squeeze = (v) => {
     const j = Math.abs(v) / (size / 2) * half;
@@ -94,7 +94,7 @@ export function Terrain() {
 }
 
 // 田埂上的小草丛
-export function DikeTufts({ count = 30000 }) {
+export function DikeTufts({ count = 11000 }) {
   const ref = useRef();
   const material = useMemo(() => new THREE.MeshLambertMaterial({ color: '#8fb04a', side: THREE.DoubleSide }), []);
   const afTuft = useMemo(() => new THREE.Color('#6aa884'), []);
@@ -106,9 +106,9 @@ export function DikeTufts({ count = 30000 }) {
   const geometry = useMemo(() => {
     // 一小丛草：几片向外散开的细长叶片（比圆锥自然）
     const pos = [];
-    const blades = 5;
+    const blades = 4;
     for (let i = 0; i < blades; i++) {
-      const a = (i / blades) * Math.PI * 2 + i * 0.7, lean = 0.07 + (i % 3) * 0.04, h = 0.24 + (i % 2) * 0.1, w = 0.022;
+      const a = (i / blades) * Math.PI * 2 + i * 0.7, lean = 0.08 + (i % 3) * 0.04, h = 0.25 + (i % 2) * 0.1, w = 0.028;
       const cx = Math.cos(a), cz = Math.sin(a), px = -cz * w, pz = cx * w;
       pos.push(-px, 0, -pz, px, 0, pz, cx * lean, h, cz * lean);
     }

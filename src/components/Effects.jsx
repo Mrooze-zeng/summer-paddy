@@ -2,7 +2,7 @@ import { forwardRef, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { TOD } from '../lib/palette.js';
 import * as THREE from 'three';
-import { Effect, EffectAttribute, BlendFunction, ToneMappingMode } from 'postprocessing';
+import { Effect, BlendFunction, ToneMappingMode, SMAAPreset } from 'postprocessing';
 import { EffectComposer, Bloom, ToneMapping, SMAA } from '@react-three/postprocessing';
 import { isOff } from '../lib/params.js';
 
@@ -45,25 +45,12 @@ const afternoonLUTShader = /* glsl */`
   uniform float uLUTSize;
   uniform float uLUTLoaded;
   uniform float uNight;
-  uniform float uLite;
 
   vec3 lutLinearToSRGB(vec3 v) {
     return mix(pow(max(v, vec3(0.0)), vec3(0.41666)) * 1.055 - vec3(0.055), v * 12.92, vec3(lessThanEqual(v, vec3(0.0031308))));
   }
   vec3 lutSRGBToLinear(vec3 v) {
     return mix(pow(max(v * 0.9478672986 + vec3(0.0521327014), vec3(0.0)), vec3(2.4)), v * 0.0773993808, vec3(lessThanEqual(v, vec3(0.04045))));
-  }
-  vec3 afRgb2Hsv(vec3 c) {
-    vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
-    vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));
-    vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r));
-    float d = q.x - min(q.w, q.y);
-    float e = 1.0e-10;
-    return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + e)), d / (q.x + e), q.x);
-  }
-  vec3 afHsv2Rgb(vec3 c) {
-    vec3 rgb = clamp(abs(mod(c.x * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
-    return c.z * mix(vec3(1.0), rgb, c.y);
   }
   vec3 apply3DLUTTetrahedral(vec3 color, sampler3D lutTex, float lutSize, float lutIntensity) {
     float scale = lutSize - 1.0;
@@ -92,39 +79,29 @@ const afternoonLUTShader = /* glsl */`
     vec3 result = weights.x * n1.rgb + weights.y * n2.rgb + weights.z * n3.rgb + weights.w * n4.rgb;
     return lutSRGBToLinear(mix(col, result, lutIntensity));
   }
-  void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth, out vec4 outputColor) {
+  void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
     vec3 c = max(inputColor.rgb, vec3(0.0));
-    if (uLite < 0.5 && depth < 0.9992) {
-      float dist = -getViewZ(depth);
-      float fogDist = clamp((dist - 70.0) / 360.0, 0.0, 1.0) * (1.0 - 0.88 * uNight);
-      vec3 hsv = afRgb2Hsv(c);
-      hsv.z = max(hsv.z, mix(hsv.z, 0.72, fogDist * 0.55));
-      hsv.y = mix(hsv.y, 0.24, fogDist * 0.55);
-      c = afHsv2Rgb(hsv);
-    }
     c = c / (1.0 + 0.14 * max(c - 0.88, vec3(0.0)));
     float intensity = uLUTLoaded * mix(0.95, 0.42, uNight);
     outputColor = vec4(apply3DLUTTetrahedral(c, tLUT, uLUTSize, intensity), inputColor.a);
   }`;
 
 class AfternoonLUTEffect extends Effect {
-  constructor({ lite = false } = {}) {
+  constructor() {
     super('AfternoonLUT', afternoonLUTShader, {
       blendFunction: BlendFunction.NORMAL,
-      attributes: EffectAttribute.DEPTH,
       uniforms: new Map([
         ['tLUT', new THREE.Uniform(getAfternoonLUT())],
         ['uLUTSize', new THREE.Uniform(LUT_SIZE)],
         ['uLUTLoaded', new THREE.Uniform(0)],
         ['uNight', new THREE.Uniform(0)],
-        ['uLite', new THREE.Uniform(lite ? 1 : 0)],
       ]),
     });
   }
 }
 
-const AfternoonLUT = forwardRef(function AfternoonLUT({ lite = false }, ref) {
-  const effect = useMemo(() => new AfternoonLUTEffect({ lite }), [lite]);
+const AfternoonLUT = forwardRef(function AfternoonLUT(_, ref) {
+  const effect = useMemo(() => new AfternoonLUTEffect(), []);
   useFrame(() => {
     const tex = effect.uniforms.get('tLUT').value;
     effect.uniforms.get('uLUTLoaded').value = tex.userData.loaded ? 1 : 0;
@@ -133,12 +110,12 @@ const AfternoonLUT = forwardRef(function AfternoonLUT({ lite = false }, ref) {
   return <primitive ref={ref} object={effect} dispose={null} />;
 });
 
-// 低画质：只做 3D LUT 调色（不做深度雾，手机也跑得动）
+// 低画质：只做 3D LUT 调色
 export function EffectsLite() {
   return (
     <EffectComposer multisampling={0}>
       <ToneMapping mode={ToneMappingMode.LINEAR} />
-      <AfternoonLUT lite />
+      <AfternoonLUT />
     </EffectComposer>
   );
 }
@@ -150,10 +127,10 @@ export function Effects() {
   });
   return (
     <EffectComposer multisampling={0}>
-      {!isOff('bloom') && <Bloom ref={bloom} mipmapBlur luminanceThreshold={1.0} luminanceSmoothing={0.3} intensity={0.34} radius={0.78} />}
+      {!isOff('bloom') && <Bloom ref={bloom} mipmapBlur levels={3} resolutionScale={0.5} luminanceThreshold={1.0} luminanceSmoothing={0.3} intensity={0.34} radius={0.78} />}
       <ToneMapping mode={ToneMappingMode.LINEAR} />
       <AfternoonLUT />
-      <SMAA />
+      <SMAA preset={SMAAPreset.LOW} />
     </EffectComposer>
   );
 }

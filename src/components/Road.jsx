@@ -147,7 +147,7 @@ export function Poplars() {
     const bark = barkTexture();
     bark.repeat.set(1, 3);
     const trunkMat = new THREE.MeshToonMaterial({ map: bark, gradientMap: TOON_GRADIENT });
-    const blobGeo = new THREE.IcosahedronGeometry(1, 2);
+    const blobGeo = new THREE.IcosahedronGeometry(1, 1);
     const blobMat = swayingInstanced(new THREE.MeshToonMaterial({ gradientMap: TOON_GRADIENT }), 0.09, SU.poplarLeaf);
     const branchGeo = new THREE.CylinderGeometry(0.025, 0.06, 1, 5);
     branchGeo.translate(0, 0.5, 0);

@@ -15,7 +15,7 @@ import { WEATHER, WU } from '../lib/weather.js';
 // 把一组球团（x, y, z, 半径）合并成一朵云：顶点用噪声扰动成团块状，底部压平
 function puffsToGeometry(puffs, rand, flatBottom = true) {
   const parts = puffs.map(([x, y, z, r]) => {
-    const g = new THREE.IcosahedronGeometry(1, 3);
+    const g = new THREE.IcosahedronGeometry(1, 2);
     const pos = g.attributes.position;
     const seed = rand() * 100;
     for (let k = 0; k < pos.count; k++) {

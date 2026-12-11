@@ -51,18 +51,18 @@ const blob = (r, x, y, z, sy = 1, smooth = false) => {
   return g;
 };
 function broadTrunk() {
-  const g = new THREE.CylinderGeometry(0.13, 0.24, 2.4, 5);
+  const g = new THREE.CylinderGeometry(0.13, 0.24, 2.4, 4, 1, true);
   g.translate(0, 1.2, 0);
   return g;
 }
 function broadCanopy(smooth) {
-  return mergeGeometries([blob(1.55, 0, 3.3, 0, 0.9, smooth), blob(1.1, 0.85, 2.75, 0.3, 1, smooth), blob(1.15, -0.75, 2.85, -0.45, 1, smooth), blob(0.95, 0.1, 4.2, -0.2, 1, smooth)]);
+  return mergeGeometries([blob(1.75, 0, 3.25, 0, 0.94, smooth), blob(1.35, 0.7, 2.85, 0.25, 1, smooth)]);
 }
 function coniferGeom() {
-  const cone = (r, h, y) => { const g = new THREE.ConeGeometry(r, h, 7); g.translate(0, y, 0); return g; };
-  const trunk = new THREE.CylinderGeometry(0.1, 0.16, 1.4, 5); trunk.translate(0, 0.7, 0);
+  const cone = (r, h, y) => { const g = new THREE.ConeGeometry(r, h, 5); g.translate(0, y, 0); return g; };
+  const trunk = new THREE.CylinderGeometry(0.1, 0.16, 1.4, 4); trunk.translate(0, 0.7, 0);
   // 树干单独放一个组，颜色靠顶点色区分
-  const parts = [trunk, cone(1.45, 2.8, 2.5), cone(1.1, 2.4, 3.8), cone(0.7, 2.0, 5.1)];
+  const parts = [trunk, cone(1.45, 3.2, 2.7), cone(0.95, 2.6, 4.3)];
   parts.forEach((g, i) => {
     const c = i === 0 ? new THREE.Color('#5a4030') : new THREE.Color(1, 1, 1);
     const n = g.attributes.position.count, arr = new Float32Array(n * 3);
@@ -72,7 +72,7 @@ function coniferGeom() {
   return mergeGeometries(parts.map((g) => g.toNonIndexed()));
 }
 function shrubGeom(smooth) {
-  return mergeGeometries([blob(1, 0, 0.45, 0, 0.62, smooth), blob(0.7, 0.75, 0.35, 0.2, 0.6, smooth), blob(0.6, -0.6, 0.3, -0.35, 0.65, smooth)]);
+  return mergeGeometries([blob(1.05, 0, 0.45, 0, 0.65, smooth), blob(0.75, 0.65, 0.35, 0.15, 0.62, smooth)]);
 }
 
 // 把一组实例写进 InstancedMesh
@@ -100,7 +100,7 @@ function Instances({ geometry, material, items, colorize = true, meshRef }) {
 }
 
 // 按 190 米见方分块：镜头背后的整块树林直接跳过（视锥剔除）
-const TILE = 190;
+const TILE = 240;
 function splitTiles(items) {
   const m = new Map();
   for (const t of items) {
@@ -153,6 +153,7 @@ export function Forest({ quality = 'high' }) {
   const afShrub = useMemo(() => new THREE.Color('#285e58'), []);
   // 远处的灌木和树干小到看不清：离镜头 260 米以外的地块直接不画
   const details = useRef({});
+  const lastCam = useRef({ x: 1e9, z: 1e9 });
   useFrame(({ camera }) => {
     const af = SY.a.value * (1 - SU.snow.value) * (SEASON.current === 'autumn' ? 0.25 : 1);
     mats.canopy.forEach((m, i) => {
@@ -161,8 +162,11 @@ export function Forest({ quality = 'high' }) {
     });
     mats.shrub.color.copy(SU.meadow.uMid.value).lerp(tmp.copy(SU.canopy[0]), 0.35).multiplyScalar(0.72);
     if (af > 0.001) mats.shrub.color.lerp(afShrub, af * 0.85);
+    if (Math.hypot(camera.position.x - lastCam.current.x, camera.position.z - lastCam.current.z) < 3) return;
+    lastCam.current.x = camera.position.x;
+    lastCam.current.z = camera.position.z;
     for (const t of tiles) {
-      const near = Math.hypot(t.center.x - camera.position.x, t.center.z - camera.position.z) < 260 + TILE * 0.5;
+      const near = Math.hypot(t.center.x - camera.position.x, t.center.z - camera.position.z) < 140 + TILE * 0.4;
       for (const m of details.current[t.key] || []) if (m) m.visible = near;
     }
   });

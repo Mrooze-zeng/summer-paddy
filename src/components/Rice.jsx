@@ -8,15 +8,15 @@ import { buildTiles } from '../lib/chunks.js';
 import { FoliageField } from './FoliageField.jsx';
 import { SY } from '../lib/style.js';
 
-// 远处抽稀：40 米内全画，往外逐渐减到 45%（叶片在远处会加宽，覆盖面积不变）
-const keepByDistance = (d) => Math.min(1, Math.max(0.45, 1.25 - d / 160));
+// 远处抽稀：35 米内全画，往外逐渐减到 36%（叶片在远处会加宽，覆盖面积不变）
+const keepByDistance = (d) => Math.min(1, Math.max(0.36, 1.18 - d / 135));
 
 // ---------- 稻田 ----------
-// 三个细节层级：近处 7 片 × 3 节，中距离 4 片 × 2 节，远处 3 片 × 1 节
+// 三个细节层级：近处 6 片 × 2 节，中距离 4 片 × 2 节，远处 3 片 × 1 节
 const RICE_LODS = () => [
-  { geometry: buildBladeCluster({ blades: 7, segs: 3, height: 1, width: 0.05, lean: 0.22 }), dist: 24 },
-  { geometry: buildBladeCluster({ blades: 4, segs: 2, height: 1, width: 0.07, lean: 0.24 }), dist: 60 },
-  { geometry: buildBladeCluster({ blades: 3, segs: 1, height: 1, width: 0.09, lean: 0.2 }), dist: Infinity },
+  { geometry: buildBladeCluster({ blades: 5, segs: 2, height: 1, width: 0.068, lean: 0.22 }), dist: 14 },
+  { geometry: buildBladeCluster({ blades: 3, segs: 1, height: 1, width: 0.095, lean: 0.24 }), dist: 34 },
+  { geometry: buildBladeCluster({ blades: 2, segs: 1, height: 1, width: 0.115, lean: 0.2 }), dist: Infinity },
 ];
 
 function buildRice(step) {
@@ -29,10 +29,10 @@ function buildRice(step) {
       params.push(rand() * Math.PI * 2, 0.95 + rand() * 0.4, rand());
     }
   }
-  return buildTiles(offsets, params, { tile: 24, lods: RICE_LODS(), height: 1.8, seed: 3 });
+  return buildTiles(offsets, params, { tile: 40, lods: RICE_LODS(), height: 1.8, seed: 3 });
 }
 
-export function Rice({ step = 0.5, onCount }) {
+export function Rice({ step = 0.64, onCount }) {
   const data = useMemo(() => buildRice(step), [step]);
   useEffect(() => { onCount?.(data.total); }, [data]);
   return <FoliageField name="rice" data={data} kind="rice" stiff={1} keep={keepByDistance} />;
@@ -40,8 +40,8 @@ export function Rice({ step = 0.5, onCount }) {
 
 // ---------- 稻田四周的草地：近密远疏 ----------
 const MEADOW_LODS = () => [
-  { geometry: buildBladeCluster({ blades: 4, segs: 2, height: 0.42, width: 0.045, lean: 0.3 }), dist: 26 },
-  { geometry: buildBladeCluster({ blades: 3, segs: 1, height: 0.42, width: 0.07, lean: 0.3 }), dist: Infinity },
+  { geometry: buildBladeCluster({ blades: 3, segs: 2, height: 0.42, width: 0.065, lean: 0.3 }), dist: 16 },
+  { geometry: buildBladeCluster({ blades: 2, segs: 1, height: 0.42, width: 0.095, lean: 0.3 }), dist: Infinity },
 ];
 
 function buildMeadow(count) {
@@ -65,14 +65,10 @@ function buildMeadow(count) {
     params.push(rand() * Math.PI * 2, 0.7 + rand() * 0.9, rand());
     n++;
   }
-  return buildTiles(offsets, params, { tile: 32, lods: MEADOW_LODS(), height: 1, seed: 5 });
+  return buildTiles(offsets, params, { tile: 52, lods: MEADOW_LODS(), height: 1, seed: 5 });
 }
 
-// 草地按插画风格的数量（多 40%）一次建好，经典风格只画其中 1/1.4，切换画风时不用重建
-const MEADOW_STYLE_BOOST = 1.4;
-const meadowKeep = (d) => keepByDistance(d) * (1 + (MEADOW_STYLE_BOOST - 1) * Math.max(SY.k.value, SY.a.value)) / MEADOW_STYLE_BOOST;
-
-export function Meadow({ count = 60000 }) {
-  const data = useMemo(() => buildMeadow(Math.round(count * MEADOW_STYLE_BOOST)), [count]);
-  return <FoliageField name="meadow" data={data} kind="meadow" stiff={0.7} keep={meadowKeep} />;
+export function Meadow({ count = 20000 }) {
+  const data = useMemo(() => buildMeadow(count), [count]);
+  return <FoliageField name="meadow" data={data} kind="meadow" stiff={0.7} keep={keepByDistance} />;
 }

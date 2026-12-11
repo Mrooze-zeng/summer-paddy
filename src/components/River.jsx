@@ -149,9 +149,9 @@ function* riverSamples(rand, perMeter, maxR, dMin, dMax) {
 // ---------- 鹅卵石河沿 ----------
 const PEBBLE_COLORS = ['#b9b3a5', '#a49c8c', '#cfc8b8', '#8e8a80', '#c2ab8e', '#9fa3a0', '#d8d2c4'];
 
-export function Pebbles({ max = 11000 }) {
+export function Pebbles({ max = 7000 }) {
   const ref = useRef();
-  const geo = useMemo(() => new THREE.IcosahedronGeometry(1, 1), []);
+  const geo = useMemo(() => new THREE.OctahedronGeometry(1, 0), []);
   const pebbleMat = useMemo(() => withSnow(new THREE.MeshLambertMaterial(), 0.8), []); // 冬天石头顶上积雪
   useLayoutEffect(() => {
     const rand = mulberry(4040);
@@ -250,7 +250,7 @@ export function Reeds({ density = 40 }) {
       offsets.push(pt.x, heightAt(pt.x, pt.z) - 0.05, pt.z);
       params.push(rand() * Math.PI * 2, 0.8 + rand() * 0.45, rand());
     }
-    return buildTiles(offsets, params, { tile: 24, lods: REED_LODS(), height: 3, seed: 9 });
+    return buildTiles(offsets, params, { tile: 36, lods: REED_LODS(), height: 3, seed: 9 });
   }, [density]);
   // 颜色随季节变化（lib/seasons.js）
   return <FoliageField name="reeds" data={data} kind="reeds" stiff={1.35} keep={reedKeep} />;

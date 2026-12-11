@@ -73,11 +73,11 @@ export function Scene({ season, onRiceCount, quality = 'high', dpr = 1, onDpr })
         color={PALETTE.sunLight}
         intensity={TOD.sunIntensity}
         castShadow
-        shadow-mapSize={high ? [2048, 2048] : [1024, 1024]}
-        shadow-camera-left={-30}
-        shadow-camera-right={30}
-        shadow-camera-top={30}
-        shadow-camera-bottom={-30}
+        shadow-mapSize={high ? [1024, 1024] : [768, 768]}
+        shadow-camera-left={-22}
+        shadow-camera-right={22}
+        shadow-camera-top={22}
+        shadow-camera-bottom={-22}
         shadow-camera-near={1}
         shadow-camera-far={170}
         shadow-bias={-0.0008}
@@ -93,10 +93,10 @@ export function Scene({ season, onRiceCount, quality = 'high', dpr = 1, onDpr })
       <Terrain />
 
       {/* 稻田与植被 */}
-      <Rice step={high ? 0.5 : 0.62} onCount={onRiceCount} />
-      {!isOff('meadow') && <Meadow count={high ? 60000 : 22000} />}
+      <Rice step={high ? 0.62 : 0.72} onCount={onRiceCount} />
+      {!isOff('meadow') && <Meadow count={high ? 28000 : 14000} />}
       <DikeTufts />
-      {!isOff('flowers') && <Wildflowers count={high ? 5000 : 2500} />}
+      {!isOff('flowers') && <Wildflowers count={high ? 2400 : 1400} />}
 
       {/* 水 */}
       <Water />
@@ -110,18 +110,18 @@ export function Scene({ season, onRiceCount, quality = 'high', dpr = 1, onDpr })
       <WireBirds />
       {!isOff('dragonflies') && <Dragonflies />}
       {!isOff('butterflies') && <Butterflies />}
-      {!isOff('pollen') && <Pollen count={high ? 900 : 400} />}
+      {!isOff('pollen') && <Pollen count={high ? 650 : 320} />}
 
       {/* 田边的公路、白杨、小河、卵石、芦苇、白鹭 */}
       <Road />
       <Poplars />
       <RiverWater />
-      <Pebbles max={high ? 11000 : 6000} />
-      {!isOff('reeds') && <Reeds density={high ? 40 : 16} />}
+      <Pebbles max={high ? 7000 : 3500} />
+      {!isOff('reeds') && <Reeds density={high ? 28 : 14} />}
       {!isOff('egrets') && <Egrets />}
 
       {/* 天气 */}
-      {!isOff('rain') && <Rain count={high ? 5000 : 2000} />}
+      {!isOff('rain') && <Rain count={high ? 3500 : 1500} />}
       <Lightning />
 
       <Player sunRef={sun} season={season} />
@@ -129,7 +129,7 @@ export function Scene({ season, onRiceCount, quality = 'high', dpr = 1, onDpr })
       {PARAMS.stats && <Stats />}
       {high && !isOff('fx') && <Effects />}
       {!high && !isOff('fx') && <EffectsLite />}
-      {onDpr && <AdaptiveResolution dpr={dpr} onChange={onDpr} min={high ? 0.75 : 0.65} max={high ? Math.min(window.devicePixelRatio || 1, 1.5) : 1} />}
+      {onDpr && <AdaptiveResolution dpr={dpr} onChange={onDpr} min={high ? 0.75 : 0.65} max={high ? Math.min(window.devicePixelRatio || 1, 1.25) : 1} />}
     </>
   );
 }

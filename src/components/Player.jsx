@@ -45,6 +45,7 @@ export function Player({ sunRef, season }) {
   const camera = useThree((s) => s.camera);
   const tmp = useRef({
     camTarget: new THREE.Vector3(0, 1.25, 0),
+    camDest: new THREE.Vector3(),
     camPos: new THREE.Vector3(),
     rippleTimer: 0,
     idle: 0,
@@ -133,7 +134,7 @@ export function Player({ sunRef, season }) {
     // ---------- 相机 ----------
     if (!store.started) t.idle += dt * 0.04; // 开场缓慢环绕
     const yaw = input.yaw + t.idle;
-    t.camTarget.lerp(new THREE.Vector3(p.pos.x, p.pos.y + 1.25, p.pos.z), 1 - Math.exp(-dt * 8));
+    t.camTarget.lerp(t.camDest.set(p.pos.x, p.pos.y + 1.25, p.pos.z), 1 - Math.exp(-dt * 8));
     const cp = Math.cos(input.pitch);
     t.camPos.set(
       t.camTarget.x + Math.sin(yaw) * cp * input.dist,

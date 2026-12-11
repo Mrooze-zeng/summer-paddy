@@ -54,9 +54,9 @@ export default function App() {
     <>
       <Canvas
         id="scene"
-        shadows
+        shadows="percentage"
         dpr={dpr}
-        gl={{ antialias: true, powerPreference: 'high-performance', toneMapping: THREE.NoToneMapping }}
+        gl={{ antialias: false, powerPreference: 'high-performance', toneMapping: THREE.NoToneMapping }}
         camera={{ fov: 55, near: 0.1, far: 2000, position: [store.player.pos.x + 5, store.player.pos.y + 3, store.player.pos.z + 5] }}
       >
         <Scene season={season} onRiceCount={setRiceCount} quality={quality} dpr={dpr} onDpr={setDpr} />

@@ -50,10 +50,13 @@ export function buildTiles(offsets, params, { tile = 20, lods, height = 2, seed 
   return { tiles, lods: lods.map((l) => l.dist), total: n };
 }
 
-// 每帧：按镜头距离给每块选细节层级和实例数量
+// 每帧：按镜头距离给每块选细节层级和实例数量（镜头位移小于 0.4m 时跳过更新）
 //   keep(d)：距离 d 处保留的实例比例（0..1）
 export function updateTiles(data, meshes, camera, keep) {
   const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
+  const prev = data._cam;
+  if (prev && Math.abs(cx - prev[0]) < 0.4 && Math.abs(cy - prev[1]) < 0.4 && Math.abs(cz - prev[2]) < 0.4) return;
+  data._cam = [cx, cy, cz];
   for (let i = 0; i < data.tiles.length; i++) {
     const t = data.tiles[i], mesh = meshes[i];
     if (!mesh) continue;

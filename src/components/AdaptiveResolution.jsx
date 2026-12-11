@@ -18,7 +18,7 @@ export function AdaptiveResolution({ dpr, min = 0.7, max = 1.5, onChange }) {
     else if (fps > 58) next = Math.min(max, dpr * 1.08);
     if (Math.abs(next - dpr) > 0.01) {
       onChange(Math.round(next * 100) / 100);
-      s.cool = 2;
+      s.cool = 4;
     }
   });
   return null;
