@@ -57,7 +57,7 @@ export default function App() {
         shadows
         dpr={dpr}
         gl={{ antialias: false, powerPreference: 'high-performance', toneMapping: THREE.NoToneMapping }}
-        camera={{ fov: 48, near: 0.25, far: 2000, position: [store.player.pos.x + 4.4, store.player.pos.y + 2.4, store.player.pos.z + 4.4] }}
+        camera={{ fov: 48, near: 0.25, far: 2000, position: [store.player.pos.x + 42, store.player.pos.y + 26.8, store.player.pos.z + 31] }}
       >
         <Scene season={season} onRiceCount={setRiceCount} quality={quality} dpr={dpr} onDpr={setDpr} />
         <ReadySignal onReady={() => setReady(true)} />

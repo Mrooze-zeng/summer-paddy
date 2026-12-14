@@ -13,6 +13,8 @@ import { Character } from './Character.jsx';
 
 const GRAVITY = 16;
 const WALK = 4.2, RUN = 7.2, WADE = 0.62;
+const INTRO_DIST = 68;
+const INTRO_PITCH = 0.36;
 // 稻田里的树、小屋等 + 山脚的树林（树林只取角色能走到的范围）
 const COLLIDERS = [...LAYOUT.colliders, ...getForest().colliders];
 const LIMIT = 170;
@@ -45,11 +47,13 @@ export function Player({ sunRef, season }) {
   }, []);
   const camera = useThree((s) => s.camera);
   const tmp = useRef({
-    camTarget: new THREE.Vector3(0, 1.12, 0),
+    camTarget: new THREE.Vector3(store.player.pos.x * 0.65 - 10, store.player.pos.y + 2.8, store.player.pos.z * 0.65 - 6),
     camDest: new THREE.Vector3(),
+    introDest: new THREE.Vector3(),
     camPos: new THREE.Vector3(),
     rippleTimer: 0,
     idle: 0,
+    introMix: store.started ? 1 : 0,
     manualCooldown: 0,
     anchor: new THREE.Vector2(store.player.pos.x, store.player.pos.z),
     curAngle: 0.4,
@@ -215,23 +219,31 @@ export function Player({ sunRef, season }) {
     blob.current.scale.setScalar(Math.max(0.4, 1 - lift * 0.35));
     blob.current.material.opacity = Math.max(0, 0.55 - lift * 0.25);
 
-    // ---------- 相机 ----------
-    if (!store.started) t.idle += dt * 0.04; // 开场缓慢环绕
+    // ---------- 相机（开场全场景俯瞰全景，点击进入田野后平滑拉近至人物近景）----------
+    if (!store.started) {
+      t.idle += dt * 0.032; // 开场缓慢环绕全场景
+    } else {
+      if (t.idle) { input.yaw += t.idle; t.idle = 0; } // 开始游戏时把环绕角度并入 yaw，避免镜头跳动
+      if (t.introMix < 1) t.introMix = Math.min(1, t.introMix + dt / 1.65);
+    }
+    const e = t.introMix * t.introMix * (3 - 2 * t.introMix);
     const yaw = input.yaw + t.idle;
-    t.camTarget.lerp(t.camDest.set(p.pos.x, p.pos.y + 1.12, p.pos.z), 1 - Math.exp(-dt * 8));
-    const cp = Math.cos(input.pitch);
+    const pitch = THREE.MathUtils.lerp(INTRO_PITCH, input.pitch, e);
+    const dist = THREE.MathUtils.lerp(INTRO_DIST, input.dist, e);
+    t.introDest.set(p.pos.x * 0.65 - 10, p.pos.y + 2.8, p.pos.z * 0.65 - 6);
+    t.camDest.set(p.pos.x, p.pos.y + 1.12, p.pos.z);
+    t.camDest.lerpVectors(t.introDest, t.camDest, e);
+    t.camTarget.lerp(t.camDest, 1 - Math.exp(-dt * (e < 1 ? 14 : 8)));
+    const cp = Math.cos(pitch);
     t.camPos.set(
-      t.camTarget.x + Math.sin(yaw) * cp * input.dist,
-      t.camTarget.y + Math.sin(input.pitch) * input.dist,
-      t.camTarget.z + Math.cos(yaw) * cp * input.dist,
+      t.camTarget.x + Math.sin(yaw) * cp * dist,
+      t.camTarget.y + Math.sin(pitch) * dist,
+      t.camTarget.z + Math.cos(yaw) * cp * dist,
     );
     const floor = Math.max(heightAt(t.camPos.x, t.camPos.z), waterLevelAt(t.camPos.x, t.camPos.z)) + 0.6;
     if (t.camPos.y < floor) t.camPos.y = floor;
-    camera.position.lerp(t.camPos, 1 - Math.exp(-dt * 10));
+    camera.position.lerp(t.camPos, 1 - Math.exp(-dt * (e < 1 ? 12 : 10)));
     camera.lookAt(t.camTarget);
-
-    // 开始游戏时把环绕角度并入 yaw，避免镜头跳动
-    if (store.started && t.idle) { input.yaw += t.idle; t.idle = 0; }
 
     // ---------- 阴影相机跟随（贴合地面高度，跳跃时不晃动阴影投影）----------
     const sun = sunRef.current;
