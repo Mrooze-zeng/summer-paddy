@@ -227,7 +227,7 @@ def build_straw_hat_mesh():
         (1.238, 0.345, 0.345, 0.0),
         (1.222, 0.378, 0.378, 0.0),
     ]
-    hat = make_loft_obj("hat_straw_dome", rings, segs=36, cap_top=True, cap_bottom=False, subsurf=1)
+    hat = make_loft_obj("hat_straw_dome", rings, segs=22, cap_top=True, cap_bottom=False, subsurf=0)
     # 轻微翘边起伏与斜戴微倾，增加手绘自然感
     for v in hat.data.vertices:
         ang = math.atan2(v.co.y, v.co.x)
@@ -249,7 +249,7 @@ def build_straw_hat_mesh():
         (1.272, 0.178, 0.181, 0.012),
         (1.304, 0.173, 0.176, 0.012),
     ]
-    band = make_loft_obj("hat_straw_band", band_rings, segs=36, cap_top=False, cap_bottom=False, subsurf=0)
+    band = make_loft_obj("hat_straw_band", band_rings, segs=22, cap_top=False, cap_bottom=False, subsurf=0)
     for v in band.data.vertices:
         v.co.z -= (v.co.y - 0.012) * 0.07
     mod_b = band.modifiers.new("Solidify", "SOLIDIFY")
@@ -259,11 +259,11 @@ def build_straw_hat_mesh():
     bpy.ops.object.modifier_apply(modifier=mod_b.name)
 
     # 草帽侧边蝴蝶结与两条飘带（紧贴帽带左侧）
-    knot = make_uv_sphere("hat_bow_knot", (0.178, 0.02, 1.29), (0.018, 0.018, 0.016), segs=10, rings=8)
-    bow_f = make_uv_sphere("hat_bow_f", (0.182, -0.008, 1.292), (0.012, 0.028, 0.015), segs=10, rings=8)
-    bow_b = make_uv_sphere("hat_bow_b", (0.182, 0.048, 1.288), (0.012, 0.028, 0.015), segs=10, rings=8)
-    tail_1 = make_tube_limb("hat_tail_1", (0.180, 0.015, 1.28), (0.215, 0.055, 1.215), 0.010, 0.007, segs=8)
-    tail_2 = make_tube_limb("hat_tail_2", (0.180, 0.022, 1.28), (0.205, 0.082, 1.225), 0.009, 0.006, segs=8)
+    knot = make_uv_sphere("hat_bow_knot", (0.178, 0.02, 1.29), (0.018, 0.018, 0.016), segs=8, rings=6)
+    bow_f = make_uv_sphere("hat_bow_f", (0.182, -0.008, 1.292), (0.012, 0.028, 0.015), segs=8, rings=6)
+    bow_b = make_uv_sphere("hat_bow_b", (0.182, 0.048, 1.288), (0.012, 0.028, 0.015), segs=8, rings=6)
+    tail_1 = make_tube_limb("hat_tail_1", (0.180, 0.015, 1.28), (0.215, 0.055, 1.215), 0.010, 0.007, segs=6)
+    tail_2 = make_tube_limb("hat_tail_2", (0.180, 0.022, 1.28), (0.205, 0.082, 1.225), 0.009, 0.006, segs=6)
 
     arm = bpy.data.objects["KidArmature"]
     return join_parts(
@@ -282,11 +282,11 @@ def build_beanie_mesh():
         (1.390, 0.105, 0.108, 0.008),
         (1.412, 0.038, 0.038, 0.008),
     ]
-    dome = make_loft_obj("beanie_dome", rings, segs=28, cap_top=True, cap_bottom=False, subsurf=1)
+    dome = make_loft_obj("beanie_dome", rings, segs=20, cap_top=True, cap_bottom=False, subsurf=0)
     # 轻微针织竖棱纹理起伏
     for v in dome.data.vertices:
         ang = math.atan2(v.co.y, v.co.x)
-        rib = 0.003 * math.cos(ang * 14.0)
+        rib = 0.003 * math.cos(ang * 10.0)
         r = math.hypot(v.co.x, v.co.y)
         if r > 0.02:
             v.co.x += (v.co.x / r) * rib
@@ -294,16 +294,16 @@ def build_beanie_mesh():
     cuff = make_loft_obj(
         "beanie_cuff",
         [(1.212, 0.186, 0.190, 0.008), (1.236, 0.190, 0.194, 0.008), (1.262, 0.184, 0.188, 0.008)],
-        segs=28, cap_top=True, cap_bottom=True, subsurf=1,
+        segs=20, cap_top=True, cap_bottom=True, subsurf=0,
     )
-    pom = make_uv_sphere("beanie_pom", (0.0, 0.015, 1.432), (0.048, 0.048, 0.045), segs=16, rings=12)
+    pom = make_uv_sphere("beanie_pom", (0.0, 0.015, 1.432), (0.048, 0.048, 0.045), segs=12, rings=8)
     return join_parts("outfit_hat_beanie", [(dome, 0, 4, "hat"), (cuff, 0, 5, "hat"), (pom, 0, 5, "hat")], bpy.data.objects["KidArmature"])
 
 
 def build_hair_parts():
     parts = []
     # 主体头发壳（包裹后脑与头顶，露出前额和面颊）
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=26, ring_count=16, radius=1.0, location=(0.0, 0.018, 1.19))
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=10, radius=1.0, location=(0.0, 0.018, 1.19))
     cap = bpy.context.active_object
     cap.name = "hair_cap"
     cap.scale = (0.166, 0.165, 0.170)
@@ -343,7 +343,7 @@ def build_hair_parts():
                 (h * 0.85, r, r * 0.65, 0.0),
                 (h, r * 0.5, r * 0.4, 0.0),
             ],
-            segs=10, cap_top=True, cap_bottom=True, subsurf=1,
+            segs=6, cap_top=True, cap_bottom=True, subsurf=0,
         )
         b.location = (bx, by, bz)
         b.rotation_euler = Euler((rx, 0.0, rz), "XYZ")
@@ -354,12 +354,12 @@ def build_hair_parts():
 
     # 后脑与耳后发尾层次
     for sx in (-1, 1):
-        sb = make_uv_sphere(f"hair_sideburn_{sx}", (sx * 0.146, -0.035, 1.14), (0.022, 0.028, 0.055), segs=10, rings=8)
+        sb = make_uv_sphere(f"hair_sideburn_{sx}", (sx * 0.146, -0.035, 1.14), (0.022, 0.028, 0.055), segs=8, rings=6)
         parts.append((sb, 77, 0, "head"))
     nape = make_loft_obj(
         "hair_nape",
         [(1.06, 0.105, 0.045, 0.115), (1.11, 0.138, 0.055, 0.105), (1.16, 0.145, 0.060, 0.085)],
-        segs=14, cap_top=True, cap_bottom=True, subsurf=1,
+        segs=10, cap_top=True, cap_bottom=True, subsurf=0,
     )
     parts.append((nape, 77, 0, "head"))
 
@@ -377,30 +377,30 @@ def build_base_body():
         (1.330, 0.096, 0.095, 0.005),
         (1.356, 0.025, 0.025, 0.006),
     ]
-    head = make_loft_obj("body_head", head_rings, segs=28, cap_top=True, cap_bottom=True, subsurf=1)
-    neck = make_tube_limb("body_neck", (0, 0, 0.985), (0, 0, 1.065), 0.050, 0.044, segs=16)
-    ear_l = make_uv_sphere("ear_l", (0.156, 0.004, 1.158), (0.024, 0.020, 0.036), segs=14, rings=10)
-    ear_r = make_uv_sphere("ear_r", (-0.156, 0.004, 1.158), (0.024, 0.020, 0.036), segs=14, rings=10)
-    nose = make_uv_sphere("nose", (0.0, -0.155, 1.146), (0.015, 0.016, 0.013), segs=10, rings=8)
+    head = make_loft_obj("body_head", head_rings, segs=18, cap_top=True, cap_bottom=True, subsurf=0)
+    neck = make_tube_limb("body_neck", (0, 0, 0.985), (0, 0, 1.065), 0.050, 0.044, segs=12)
+    ear_l = make_uv_sphere("ear_l", (0.156, 0.004, 1.158), (0.024, 0.020, 0.036), segs=10, rings=6)
+    ear_r = make_uv_sphere("ear_r", (-0.156, 0.004, 1.158), (0.024, 0.020, 0.036), segs=10, rings=6)
+    nose = make_uv_sphere("nose", (0.0, -0.155, 1.146), (0.015, 0.016, 0.013), segs=8, rings=6)
 
-    eye_l = make_uv_sphere("eye_l", (0.054, -0.144, 1.168), (0.016, 0.011, 0.022), segs=14, rings=10)
-    eye_r = make_uv_sphere("eye_r", (-0.054, -0.144, 1.168), (0.016, 0.011, 0.022), segs=14, rings=10)
-    eye_hi_l = make_uv_sphere("eye_hi_l", (0.059, -0.153, 1.175), (0.005, 0.004, 0.006), segs=8, rings=6)
-    eye_hi_r = make_uv_sphere("eye_hi_r", (-0.049, -0.153, 1.175), (0.005, 0.004, 0.006), segs=8, rings=6)
-    brow_l = make_tube_limb("brow_l", (0.036, -0.144, 1.206), (0.072, -0.138, 1.203), 0.006, 0.005, segs=8)
-    brow_r = make_tube_limb("brow_r", (-0.036, -0.144, 1.206), (-0.072, -0.138, 1.203), 0.006, 0.005, segs=8)
-    cheek_l = make_uv_sphere("cheek_l", (0.092, -0.128, 1.125), (0.024, 0.010, 0.014), segs=10, rings=8)
-    cheek_r = make_uv_sphere("cheek_r", (-0.092, -0.128, 1.125), (0.024, 0.010, 0.014), segs=10, rings=8)
-    smile_l = make_tube_limb("smile_l", (0.0, -0.146, 1.106), (0.022, -0.142, 1.111), 0.004, 0.003, segs=6)
-    smile_r = make_tube_limb("smile_r", (0.0, -0.146, 1.106), (-0.022, -0.142, 1.111), 0.004, 0.003, segs=6)
+    eye_l = make_uv_sphere("eye_l", (0.054, -0.144, 1.168), (0.016, 0.011, 0.022), segs=10, rings=6)
+    eye_r = make_uv_sphere("eye_r", (-0.054, -0.144, 1.168), (0.016, 0.011, 0.022), segs=10, rings=6)
+    eye_hi_l = make_uv_sphere("eye_hi_l", (0.059, -0.153, 1.175), (0.005, 0.004, 0.006), segs=6, rings=4)
+    eye_hi_r = make_uv_sphere("eye_hi_r", (-0.049, -0.153, 1.175), (0.005, 0.004, 0.006), segs=6, rings=4)
+    brow_l = make_tube_limb("brow_l", (0.036, -0.144, 1.206), (0.072, -0.138, 1.203), 0.006, 0.005, segs=6)
+    brow_r = make_tube_limb("brow_r", (-0.036, -0.144, 1.206), (-0.072, -0.138, 1.203), 0.006, 0.005, segs=6)
+    cheek_l = make_uv_sphere("cheek_l", (0.092, -0.128, 1.125), (0.024, 0.010, 0.014), segs=8, rings=6)
+    cheek_r = make_uv_sphere("cheek_r", (-0.092, -0.128, 1.125), (0.024, 0.010, 0.014), segs=8, rings=6)
+    smile_l = make_tube_limb("smile_l", (0.0, -0.146, 1.106), (0.022, -0.142, 1.111), 0.004, 0.003, segs=5)
+    smile_r = make_tube_limb("smile_r", (0.0, -0.146, 1.106), (-0.022, -0.142, 1.111), 0.004, 0.003, segs=5)
 
     # 塑形手掌 + 四指簇 + 拇指
-    palm_l = make_uv_sphere("palm_l", (0.190, -0.012, 0.552), (0.028, 0.030, 0.034), segs=14, rings=10)
-    palm_r = make_uv_sphere("palm_r", (-0.190, -0.012, 0.552), (0.028, 0.030, 0.034), segs=14, rings=10)
-    fing_l = make_uv_sphere("fing_l", (0.191, -0.016, 0.518), (0.024, 0.024, 0.028), segs=12, rings=8)
-    fing_r = make_uv_sphere("fing_r", (-0.191, -0.016, 0.518), (0.024, 0.024, 0.028), segs=12, rings=8)
-    thumb_l = make_uv_sphere("thumb_l", (0.165, -0.032, 0.556), (0.013, 0.015, 0.020), segs=8, rings=6)
-    thumb_r = make_uv_sphere("thumb_r", (-0.165, -0.032, 0.556), (0.013, 0.015, 0.020), segs=8, rings=6)
+    palm_l = make_uv_sphere("palm_l", (0.190, -0.012, 0.552), (0.028, 0.030, 0.034), segs=10, rings=6)
+    palm_r = make_uv_sphere("palm_r", (-0.190, -0.012, 0.552), (0.028, 0.030, 0.034), segs=10, rings=6)
+    fing_l = make_uv_sphere("fing_l", (0.191, -0.016, 0.518), (0.024, 0.024, 0.028), segs=8, rings=6)
+    fing_r = make_uv_sphere("fing_r", (-0.191, -0.016, 0.518), (0.024, 0.024, 0.028), segs=8, rings=6)
+    thumb_l = make_uv_sphere("thumb_l", (0.165, -0.032, 0.556), (0.013, 0.015, 0.020), segs=6, rings=4)
+    thumb_r = make_uv_sphere("thumb_r", (-0.165, -0.032, 0.556), (0.013, 0.015, 0.020), segs=6, rings=4)
 
     head_parts = [
         (head, 0, 1, "head"), (neck, 0, 1, ["chest", "neck", "head"]),
@@ -419,14 +419,14 @@ def build_base_body():
     mesh_head = join_parts("char_head_hands", head_parts, arm)
 
     # 短袖款露出的双臂与双腿（春夏展示）
-    arm_l_u = make_tube_limb("bare_arm_lu", (0.172, 0.0, 0.875), (0.180, 0.0, 0.755), 0.042, 0.039, segs=12)
-    arm_l_f = make_tube_limb("bare_arm_lf", (0.180, 0.0, 0.755), (0.190, -0.01, 0.575), 0.038, 0.032, segs=12)
-    arm_r_u = make_tube_limb("bare_arm_ru", (-0.172, 0.0, 0.875), (-0.180, 0.0, 0.755), 0.042, 0.039, segs=12)
-    arm_r_f = make_tube_limb("bare_arm_rf", (-0.180, 0.0, 0.755), (-0.190, -0.01, 0.575), 0.038, 0.032, segs=12)
-    leg_l_u = make_tube_limb("bare_leg_lu", (0.075, 0.0, 0.50), (0.075, 0.0, 0.34), 0.056, 0.049, segs=14, mid_bulge=1.04)
-    leg_l_s = make_tube_limb("bare_leg_ls", (0.075, 0.0, 0.34), (0.075, 0.0, 0.055), 0.048, 0.038, segs=14, mid_bulge=1.08)
-    leg_r_u = make_tube_limb("bare_leg_ru", (-0.075, 0.0, 0.50), (-0.075, 0.0, 0.34), 0.056, 0.049, segs=14, mid_bulge=1.04)
-    leg_r_s = make_tube_limb("bare_leg_rs", (-0.075, 0.0, 0.34), (-0.075, 0.0, 0.055), 0.048, 0.038, segs=14, mid_bulge=1.08)
+    arm_l_u = make_tube_limb("bare_arm_lu", (0.172, 0.0, 0.875), (0.180, 0.0, 0.755), 0.042, 0.039, segs=10)
+    arm_l_f = make_tube_limb("bare_arm_lf", (0.180, 0.0, 0.755), (0.190, -0.01, 0.575), 0.038, 0.032, segs=10)
+    arm_r_u = make_tube_limb("bare_arm_ru", (-0.172, 0.0, 0.875), (-0.180, 0.0, 0.755), 0.042, 0.039, segs=10)
+    arm_r_f = make_tube_limb("bare_arm_rf", (-0.180, 0.0, 0.755), (-0.190, -0.01, 0.575), 0.038, 0.032, segs=10)
+    leg_l_u = make_tube_limb("bare_leg_lu", (0.075, 0.0, 0.50), (0.075, 0.0, 0.34), 0.056, 0.049, segs=12, mid_bulge=1.04)
+    leg_l_s = make_tube_limb("bare_leg_ls", (0.075, 0.0, 0.34), (0.075, 0.0, 0.055), 0.048, 0.038, segs=12, mid_bulge=1.08)
+    leg_r_u = make_tube_limb("bare_leg_ru", (-0.075, 0.0, 0.50), (-0.075, 0.0, 0.34), 0.056, 0.049, segs=12, mid_bulge=1.04)
+    leg_r_s = make_tube_limb("bare_leg_rs", (-0.075, 0.0, 0.34), (-0.075, 0.0, 0.055), 0.048, 0.038, segs=12, mid_bulge=1.08)
 
     mesh_limbs = join_parts(
         "char_bare_limbs",
@@ -455,18 +455,18 @@ def build_shirts():
         (1.005, 0.068, 0.064, 0.0),
     ]
     # 短袖 T 恤（春夏）：袖口翻边 + 胸前小口袋与门襟纽扣
-    torso = make_loft_obj("shirt_short_torso", torso_rings, segs=28, cap_top=True, cap_bottom=True, subsurf=1)
-    sl_l = make_tube_limb("shirt_sl_l", (0.125, 0.0, 0.935), (0.185, 0.0, 0.840), 0.058, 0.062, segs=18)
-    sl_r = make_tube_limb("shirt_sl_r", (-0.125, 0.0, 0.935), (-0.185, 0.0, 0.840), 0.058, 0.062, segs=18)
-    sl_cuff_l = make_tube_limb("shirt_sl_cl", (0.174, 0.0, 0.858), (0.188, 0.0, 0.836), 0.066, 0.066, segs=18)
-    sl_cuff_r = make_tube_limb("shirt_sl_cr", (-0.174, 0.0, 0.858), (-0.188, 0.0, 0.836), 0.066, 0.066, segs=18)
-    pocket = make_uv_sphere("shirt_pocket", (0.068, -0.122, 0.845), (0.030, 0.010, 0.034), segs=10, rings=8)
-    btn_1 = make_uv_sphere("shirt_btn1", (0.0, -0.118, 0.945), (0.009, 0.007, 0.009), segs=8, rings=6)
-    btn_2 = make_uv_sphere("shirt_btn2", (0.0, -0.125, 0.895), (0.009, 0.007, 0.009), segs=8, rings=6)
+    torso = make_loft_obj("shirt_short_torso", torso_rings, segs=18, cap_top=True, cap_bottom=True, subsurf=0)
+    sl_l = make_tube_limb("shirt_sl_l", (0.125, 0.0, 0.935), (0.185, 0.0, 0.840), 0.058, 0.062, segs=12)
+    sl_r = make_tube_limb("shirt_sl_r", (-0.125, 0.0, 0.935), (-0.185, 0.0, 0.840), 0.058, 0.062, segs=12)
+    sl_cuff_l = make_tube_limb("shirt_sl_cl", (0.174, 0.0, 0.858), (0.188, 0.0, 0.836), 0.066, 0.066, segs=12)
+    sl_cuff_r = make_tube_limb("shirt_sl_cr", (-0.174, 0.0, 0.858), (-0.188, 0.0, 0.836), 0.066, 0.066, segs=12)
+    pocket = make_uv_sphere("shirt_pocket", (0.068, -0.122, 0.845), (0.030, 0.010, 0.034), segs=8, rings=6)
+    btn_1 = make_uv_sphere("shirt_btn1", (0.0, -0.118, 0.945), (0.009, 0.007, 0.009), segs=6, rings=4)
+    btn_2 = make_uv_sphere("shirt_btn2", (0.0, -0.125, 0.895), (0.009, 0.007, 0.009), segs=6, rings=4)
     collar = make_loft_obj(
         "shirt_collar",
         [(0.988, 0.072, 0.068, 0.0), (1.012, 0.062, 0.058, 0.0)],
-        segs=24, cap_top=False, cap_bottom=False, subsurf=1,
+        segs=16, cap_top=False, cap_bottom=False, subsurf=0,
     )
     mod = collar.modifiers.new("Solidify", "SOLIDIFY")
     mod.thickness = 0.010
@@ -495,31 +495,31 @@ def build_shirts():
         (0.980, 0.120, 0.100, 0.0),
         (1.010, 0.072, 0.068, 0.0),
     ]
-    l_torso = make_loft_obj("shirt_long_torso", long_rings, segs=28, cap_top=True, cap_bottom=True, subsurf=1)
+    l_torso = make_loft_obj("shirt_long_torso", long_rings, segs=18, cap_top=True, cap_bottom=True, subsurf=0)
     l_hem = make_loft_obj(
         "shirt_long_hem",
         [(0.578, 0.181, 0.148, 0.0), (0.612, 0.178, 0.145, 0.0)],
-        segs=28, cap_top=False, cap_bottom=False, subsurf=0,
+        segs=18, cap_top=False, cap_bottom=False, subsurf=0,
     )
     mod_h = l_hem.modifiers.new("Solidify", "SOLIDIFY")
     mod_h.thickness = 0.008
     bpy.context.view_layer.objects.active = l_hem
     bpy.ops.object.modifier_apply(modifier=mod_h.name)
-    arm_l = make_tube_limb("shirt_long_al", (0.150, 0.0, 0.945), (0.188, -0.01, 0.575), 0.060, 0.048, segs=16, mid_bulge=1.05)
-    arm_r = make_tube_limb("shirt_long_ar", (-0.150, 0.0, 0.945), (-0.188, -0.01, 0.575), 0.060, 0.048, segs=16, mid_bulge=1.05)
-    cuff_l = make_tube_limb("shirt_long_cl", (0.185, -0.009, 0.605), (0.189, -0.01, 0.568), 0.052, 0.051, segs=16)
-    cuff_r = make_tube_limb("shirt_long_cr", (-0.185, -0.009, 0.605), (-0.189, -0.01, 0.568), 0.052, 0.051, segs=16)
+    arm_l = make_tube_limb("shirt_long_al", (0.150, 0.0, 0.945), (0.188, -0.01, 0.575), 0.060, 0.048, segs=12, mid_bulge=1.05)
+    arm_r = make_tube_limb("shirt_long_ar", (-0.150, 0.0, 0.945), (-0.188, -0.01, 0.575), 0.060, 0.048, segs=12, mid_bulge=1.05)
+    cuff_l = make_tube_limb("shirt_long_cl", (0.185, -0.009, 0.605), (0.189, -0.01, 0.568), 0.052, 0.051, segs=12)
+    cuff_r = make_tube_limb("shirt_long_cr", (-0.185, -0.009, 0.605), (-0.189, -0.01, 0.568), 0.052, 0.051, segs=12)
     c_btns = [
-        (make_uv_sphere(f"coat_btn_{i}", (0.0, -0.142 + i * 0.005, 0.67 + i * 0.08), (0.011, 0.008, 0.011), segs=8, rings=6),
+        (make_uv_sphere(f"coat_btn_{i}", (0.0, -0.142 + i * 0.005, 0.67 + i * 0.08), (0.011, 0.008, 0.011), segs=6, rings=4),
          78, 0, ["pelvis", "spine", "chest"])
         for i in range(4)
     ]
-    pock_l = make_uv_sphere("coat_pock_l", (0.095, -0.125, 0.66), (0.036, 0.012, 0.036), segs=10, rings=8)
-    pock_r = make_uv_sphere("coat_pock_r", (-0.095, -0.125, 0.66), (0.036, 0.012, 0.036), segs=10, rings=8)
+    pock_l = make_uv_sphere("coat_pock_l", (0.095, -0.125, 0.66), (0.036, 0.012, 0.036), segs=8, rings=6)
+    pock_r = make_uv_sphere("coat_pock_r", (-0.095, -0.125, 0.66), (0.036, 0.012, 0.036), segs=8, rings=6)
     l_collar = make_loft_obj(
         "shirt_long_collar",
         [(0.992, 0.076, 0.072, 0.0), (1.018, 0.066, 0.062, 0.0)],
-        segs=24, cap_top=False, cap_bottom=False, subsurf=1,
+        segs=16, cap_top=False, cap_bottom=False, subsurf=0,
     )
     mod_lc = l_collar.modifiers.new("Solidify", "SOLIDIFY")
     mod_lc.thickness = 0.012
@@ -549,10 +549,10 @@ def build_bottoms():
     waist = make_loft_obj(
         "shorts_waist",
         [(0.535, 0.156, 0.128, 0.0), (0.595, 0.152, 0.124, 0.0), (0.635, 0.146, 0.118, 0.0)],
-        segs=22, cap_top=True, cap_bottom=True, subsurf=1,
+        segs=16, cap_top=True, cap_bottom=True, subsurf=0,
     )
-    leg_l = make_tube_limb("shorts_l", (0.075, 0.0, 0.585), (0.075, 0.0, 0.425), 0.076, 0.084, segs=16)
-    leg_r = make_tube_limb("shorts_r", (-0.075, 0.0, 0.585), (-0.075, 0.0, 0.425), 0.076, 0.084, segs=16)
+    leg_l = make_tube_limb("shorts_l", (0.075, 0.0, 0.585), (0.075, 0.0, 0.425), 0.076, 0.084, segs=12)
+    leg_r = make_tube_limb("shorts_r", (-0.075, 0.0, 0.585), (-0.075, 0.0, 0.425), 0.076, 0.084, segs=12)
     shorts = join_parts(
         "outfit_bottom_shorts",
         [(waist, 0, 2, ["pelvis", "spine"]),
@@ -565,10 +565,10 @@ def build_bottoms():
     p_waist = make_loft_obj(
         "pants_waist",
         [(0.530, 0.160, 0.132, 0.0), (0.600, 0.155, 0.126, 0.0), (0.635, 0.148, 0.120, 0.0)],
-        segs=22, cap_top=True, cap_bottom=True, subsurf=1,
+        segs=16, cap_top=True, cap_bottom=True, subsurf=0,
     )
-    p_l = make_tube_limb("pants_l", (0.075, 0.0, 0.585), (0.075, 0.0, 0.085), 0.078, 0.060, segs=16, mid_bulge=1.02)
-    p_r = make_tube_limb("pants_r", (-0.075, 0.0, 0.585), (-0.075, 0.0, 0.085), 0.078, 0.060, segs=16, mid_bulge=1.02)
+    p_l = make_tube_limb("pants_l", (0.075, 0.0, 0.585), (0.075, 0.0, 0.085), 0.078, 0.060, segs=12, mid_bulge=1.02)
+    p_r = make_tube_limb("pants_r", (-0.075, 0.0, 0.585), (-0.075, 0.0, 0.085), 0.078, 0.060, segs=12, mid_bulge=1.02)
     pants = join_parts(
         "outfit_bottom_pants",
         [(p_waist, 0, 2, ["pelvis", "spine"]),
@@ -590,10 +590,10 @@ def build_scarf():
             (1.025, 0.102, 0.098, 0.0),
             (1.045, 0.086, 0.082, 0.0),
         ],
-        segs=24, cap_top=True, cap_bottom=True, subsurf=1,
+        segs=16, cap_top=True, cap_bottom=True, subsurf=0,
     )
-    tail_f = make_uv_sphere("scarf_tail_f", (0.042, -0.108, 0.885), (0.036, 0.015, 0.115), segs=12, rings=8)
-    tail_b = make_uv_sphere("scarf_tail_b", (-0.032, 0.110, 0.880), (0.038, 0.016, 0.120), segs=12, rings=8)
+    tail_f = make_uv_sphere("scarf_tail_f", (0.042, -0.108, 0.885), (0.036, 0.015, 0.115), segs=8, rings=6)
+    tail_b = make_uv_sphere("scarf_tail_b", (-0.032, 0.110, 0.880), (0.038, 0.016, 0.120), segs=8, rings=6)
 
     def w_tail(bone_name):
         def _fn(obj):
@@ -620,23 +620,23 @@ def build_footwear():
         for tag, bn in [("l", "foot.L"), ("r", "foot.R")]:
             x = 0.075 if tag == "l" else -0.075
             shin_bn = "shin.L" if tag == "l" else "shin.R"
-            foot = make_uv_sphere(f"shoe_foot_{tag}", (x, -0.025, 0.034), (0.041, 0.078, 0.028), segs=14, rings=10)
-            sole = make_uv_sphere(f"shoe_sole_{tag}", (x, -0.026, 0.014), (0.044, 0.084, 0.014), segs=14, rings=8)
+            foot = make_uv_sphere(f"shoe_foot_{tag}", (x, -0.025, 0.034), (0.041, 0.078, 0.028), segs=10, rings=6)
+            sole = make_uv_sphere(f"shoe_sole_{tag}", (x, -0.026, 0.014), (0.044, 0.084, 0.014), segs=10, rings=6)
             if not closed:
-                strap = make_tube_limb(f"strap_{tag}", (x - 0.038, -0.030, 0.053), (x + 0.038, -0.030, 0.053), 0.012, 0.012, segs=8)
-                ank_strap = make_tube_limb(f"ank_{tag}", (x - 0.034, 0.008, 0.058), (x + 0.034, 0.008, 0.058), 0.010, 0.010, segs=8)
+                strap = make_tube_limb(f"strap_{tag}", (x - 0.038, -0.030, 0.053), (x + 0.038, -0.030, 0.053), 0.012, 0.012, segs=6)
+                ank_strap = make_tube_limb(f"ank_{tag}", (x - 0.034, 0.008, 0.058), (x + 0.034, 0.008, 0.058), 0.010, 0.010, segs=6)
                 buckle = make_uv_sphere(f"sbk_{tag}", (x + (0.034 if tag == "l" else -0.034), -0.012, 0.058), (0.008, 0.010, 0.010), segs=6, rings=4)
                 parts.extend([(foot, 0, 1, bn), (sole, 78, 0, bn), (strap, 78, 0, bn), (ank_strap, 78, 0, bn), (buckle, 75, 0, bn)])
             else:
                 cuff = make_loft_obj(
                     f"shoe_cuff_{tag}",
                     [(0.055, 0.056, 0.064, -0.006), (0.108, 0.058, 0.062, -0.004)],
-                    segs=16, cap_top=True, cap_bottom=True, subsurf=1,
+                    segs=12, cap_top=True, cap_bottom=True, subsurf=0,
                 )
                 cuff.location.x = x
                 apply_transforms(cuff)
-                lace1 = make_tube_limb(f"boot_l1_{tag}", (x - 0.025, -0.055, 0.055), (x + 0.025, -0.055, 0.065), 0.006, 0.006, segs=6)
-                lace2 = make_tube_limb(f"boot_l2_{tag}", (x + 0.025, -0.055, 0.055), (x - 0.025, -0.055, 0.065), 0.006, 0.006, segs=6)
+                lace1 = make_tube_limb(f"boot_l1_{tag}", (x - 0.025, -0.055, 0.055), (x + 0.025, -0.055, 0.065), 0.006, 0.006, segs=5)
+                lace2 = make_tube_limb(f"boot_l2_{tag}", (x + 0.025, -0.055, 0.055), (x - 0.025, -0.055, 0.065), 0.006, 0.006, segs=5)
                 parts.extend([(foot, 78, 0, bn), (sole, 76, 0, bn), (cuff, 0, 5, [bn, shin_bn]), (lace1, 0, 5, bn), (lace2, 0, 5, bn)])
         return parts
 

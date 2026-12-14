@@ -3,6 +3,7 @@ import json
 import math
 import pathlib
 import struct
+import zlib
 import bpy
 from mathutils import Matrix
 
@@ -370,5 +371,6 @@ def save_and_export(blend_path, bin_path, export_apply=True, export_texcoords=Fa
         json_bytes += b" " * pad
 
     bin_bytes = b"SPBIN001" + struct.pack("<I", len(json_bytes)) + json_bytes + payload
+    bin_bytes = b"SPBIN00Z" + zlib.compress(bin_bytes, level=9)
     bin_path.write_bytes(bin_bytes)
     print(f"OK blend={blend_path.stat().st_size} bin={bin_path.stat().st_size} objs={[o.name for o in mesh_objs]}")

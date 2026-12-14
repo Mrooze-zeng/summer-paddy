@@ -28,13 +28,17 @@ const SEASON_STYLE = {
 };
 
 let assetPromise = null;
+let cachedAsset = null;
 function loadCharacterAsset() {
   if (assetPromise) return assetPromise;
-  assetPromise = loadCharacterBin('models/character.bin').then((binAsset) => ({
-    instantiate: binAsset.instantiate,
-    animations: binAsset.animations,
-    rampTex: getRampTexture(),
-  }));
+  assetPromise = loadCharacterBin('models/character.bin').then((binAsset) => {
+    cachedAsset = {
+      instantiate: binAsset.instantiate,
+      animations: binAsset.animations,
+      rampTex: getRampTexture(),
+    };
+    return cachedAsset;
+  });
   return assetPromise;
 }
 
@@ -126,15 +130,34 @@ function createKidMaterial(rampTex, isScarf = false) {
   return mat;
 }
 
+function applyKidSeasonStyle(rig, season) {
+  const st = SEASON_STYLE[season] || SEASON_STYLE.summer;
+  rig.meshes.forEach((mesh, name) => {
+    mesh.visible = st.visible.has(name);
+  });
+  const mu = rig.mainMat.userData.kidUniforms;
+  mu.uTopCol.value.set(st.top);
+  mu.uBottomCol.value.set(st.bottom);
+  mu.uAccentCol.value.set(st.accent);
+  mu.uUseRampShirt.value = st.useRampShirt;
+
+  const su = rig.scarfMat.userData.kidUniforms;
+  su.uTopCol.value.set(st.top);
+  su.uBottomCol.value.set(st.bottom);
+  su.uAccentCol.value.set(st.scarf);
+  su.uUseRampShirt.value = st.useRampShirt;
+}
+
 export const Character = forwardRef(function Character({ season = 'summer', ...props }, ref) {
-  const [asset, setAsset] = useState(null);
+  const [asset, setAsset] = useState(() => cachedAsset);
   const groupRef = useRef();
 
   useEffect(() => {
+    if (asset) return undefined;
     let mounted = true;
     loadCharacterAsset().then((a) => { if (mounted) setAsset(a); }).catch(() => {});
     return () => { mounted = false; };
-  }, []);
+  }, [asset]);
 
   const rig = useMemo(() => {
     if (!asset) return null;
@@ -161,8 +184,11 @@ export const Character = forwardRef(function Character({ season = 'summer', ...p
     };
     Object.values(actions).forEach((a) => { if (a) { a.play(); a.setEffectiveWeight(0); } });
     if (actions.idle) actions.idle.setEffectiveWeight(1);
+    mixer.update(0);
 
-    return { root, mainMat, scarfMat, meshes, mixer, actions };
+    const r = { root, mainMat, scarfMat, meshes, mixer, actions };
+    applyKidSeasonStyle(r, season);
+    return r;
   }, [asset]);
 
   useEffect(() => () => {
@@ -174,21 +200,7 @@ export const Character = forwardRef(function Character({ season = 'summer', ...p
   // 季节切换时同步显隐与服装颜色
   useEffect(() => {
     if (!rig) return;
-    const st = SEASON_STYLE[season] || SEASON_STYLE.summer;
-    rig.meshes.forEach((mesh, name) => {
-      mesh.visible = st.visible.has(name);
-    });
-    const mu = rig.mainMat.userData.kidUniforms;
-    mu.uTopCol.value.set(st.top);
-    mu.uBottomCol.value.set(st.bottom);
-    mu.uAccentCol.value.set(st.accent);
-    mu.uUseRampShirt.value = st.useRampShirt;
-
-    const su = rig.scarfMat.userData.kidUniforms;
-    su.uTopCol.value.set(st.top);
-    su.uBottomCol.value.set(st.bottom);
-    su.uAccentCol.value.set(st.scarf);
-    su.uUseRampShirt.value = st.useRampShirt;
+    applyKidSeasonStyle(rig, season);
   }, [rig, season]);
 
   const animState = useRef({

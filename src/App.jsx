@@ -8,6 +8,7 @@ import { TOD } from './lib/palette.js';
 import { WEATHER } from './lib/weather.js';
 import { TimePanel, WeatherPanel } from './components/Panel.jsx';
 import { SEASON, SEASON_LIST, setSeason as applySeason } from './lib/seasons.js';
+import { preloadModelPacks } from './lib/models.js';
 
 const SUBTITLES = {
   spring: '新秧初插，花瓣随风',
@@ -16,11 +17,21 @@ const SUBTITLES = {
   winter: '田野覆雪，冰封小河',
 };
 
-// 场景渲染出前几帧后通知界面（首次编译着色器、生成植被需要几秒）
+// 场景渲染出前几帧且全部 .bin 模型包（含人物）加载完成后通知界面
 function ReadySignal({ onReady }) {
-  const frames = useMemo(() => ({ n: 0, done: false }), []);
+  const state = useMemo(() => ({ frames: 0, modelsDone: false, done: false }), []);
+  useEffect(() => {
+    let alive = true;
+    preloadModelPacks()
+      .catch(() => {})
+      .finally(() => { if (alive) state.modelsDone = true; });
+    return () => { alive = false; };
+  }, [state]);
   useFrame(() => {
-    if (!frames.done && ++frames.n > 3) { frames.done = true; onReady(); }
+    if (!state.done && state.modelsDone && ++state.frames > 3) {
+      state.done = true;
+      onReady();
+    }
   });
   return null;
 }

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import * as THREE from 'three';
 
 const MAGIC = 'SPBIN001';
+const MAGIC_Z = 'SPBIN00Z';
 const decoder = new TextDecoder();
 const binCache = new Map();
 
@@ -41,8 +42,12 @@ function buildGeometryFromEntry(buffer, payloadStart, entry) {
   return geo;
 }
 
-function parseSpBin(buffer) {
+async function parseSpBin(buffer) {
   const magic = decoder.decode(new Uint8Array(buffer, 0, 8));
+  if (magic === MAGIC_Z) {
+    const stream = new Blob([buffer.slice(8)]).stream().pipeThrough(new DecompressionStream('deflate'));
+    return parseSpBin(await new Response(stream).arrayBuffer());
+  }
   if (magic !== MAGIC) throw new Error(`Invalid model binary header: ${magic}`);
   const jsonLen = new DataView(buffer, 8, 4).getUint32(0, true);
   const payloadStart = 12 + jsonLen;
@@ -125,12 +130,19 @@ export function loadCharacterBin(relPath = 'models/character.bin') {
   }));
 }
 
-/** 预加载全部 .bin 模型资源包，减少进入场景瞬间的等待。 */
+let preloadPromise = null;
+
+/** 预加载全部 .bin 模型资源包，并返回等待全部资源就绪的 Promise。 */
 export function preloadModelPacks() {
-  loadModelPack('models/props.bin');
-  loadModelPack('models/creatures.bin');
-  loadModelPack('models/foliage_props.bin');
-  loadCharacterBin('models/character.bin');
+  if (!preloadPromise) {
+    preloadPromise = Promise.all([
+      loadModelPack('models/props.bin'),
+      loadModelPack('models/creatures.bin'),
+      loadModelPack('models/foliage_props.bin'),
+      loadCharacterBin('models/character.bin'),
+    ]);
+  }
+  return preloadPromise;
 }
 
 export function useModelPack(relPath) {
