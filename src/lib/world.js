@@ -108,6 +108,61 @@ export function heightAt(x, z) {
   return carve(x, z, baseHeightAt(x, z));
 }
 
+// 地形网格划分参数（与 Terrain.jsx 严格共享同一网格坐标）
+export const TERRAIN_GRID = { size: 760, seg: 400, inner: 136, innerSize: 78 };
+
+export function terrainSqueeze(v) {
+  const { size, seg, inner, innerSize } = TERRAIN_GRID;
+  const half = seg / 2, outerSegs = half - inner, outerSize = size / 2 - innerSize;
+  const step0 = innerSize / inner, grow = (outerSize - step0 * outerSegs) / (outerSegs * outerSegs);
+  const j = (Math.abs(v) / (size / 2)) * half;
+  const out = j <= inner ? j * step0 : innerSize + step0 * (j - inner) + grow * (j - inner) ** 2;
+  return Math.sign(v) * out;
+}
+
+let terrainAxisCache = null;
+function getTerrainAxis() {
+  if (terrainAxisCache) return terrainAxisCache;
+  const { size, seg } = TERRAIN_GRID;
+  const arr = new Float32Array(seg + 1);
+  for (let i = 0; i <= seg; i++) {
+    arr[i] = terrainSqueeze(-size / 2 + (i / seg) * size);
+  }
+  terrainAxisCache = arr;
+  return arr;
+}
+
+function findCell(axis, v) {
+  let lo = 0, hi = axis.length - 2;
+  if (v <= axis[0]) return 0;
+  if (v >= axis[hi + 1]) return hi;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (axis[mid] <= v) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo;
+}
+
+// 计算 Terrain 渲染三角形在该点上的精确插值高度（避免远山大三角格网中心塌陷造成树悬空）
+export function terrainMeshHeightAt(x, z) {
+  const axis = getTerrainAxis();
+  const ix = findCell(axis, x);
+  const iz = findCell(axis, z);
+  const x0 = axis[ix], x1 = axis[ix + 1];
+  const z0 = axis[iz], z1 = axis[iz + 1];
+  const u = Math.min(1, Math.max(0, (x - x0) / (x1 - x0 || 1)));
+  const v = Math.min(1, Math.max(0, (z - z0) / (z1 - z0 || 1)));
+  const h01 = heightAt(x0, z1);
+  const h10 = heightAt(x1, z0);
+  if (u + v <= 1) {
+    const h00 = heightAt(x0, z0);
+    return h00 + (h10 - h00) * u + (h01 - h00) * v;
+  }
+  const h11 = heightAt(x1, z1);
+  return h11 + (h01 - h11) * (1 - u) + (h10 - h11) * (1 - v);
+}
+
 // 某点的水面高度：水田、河里返回水位，其他地方返回 -Infinity
 export function waterLevelAt(x, z) {
   if (outsideField(x, z) < 0.5) return FIELD.water;

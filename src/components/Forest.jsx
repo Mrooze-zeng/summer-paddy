@@ -28,12 +28,12 @@ function forestMaterial(color, { canopy = false } = {}) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform vec3 uFar;')
       .replace('#include <color_fragment>', `#include <color_fragment>
-        diffuseColor.rgb = mix(diffuseColor.rgb, uFar, smoothstep(140.0, 330.0, length(vWPos.xz)) * 0.68);`);
+        diffuseColor.rgb = mix(diffuseColor.rgb, uFar, smoothstep(115.0, 300.0, length(vWPos.xz)) * 0.62);`);
     if (canopy) {
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nuniform float uLeaf;')
         .replace('#include <begin_vertex>', `#include <begin_vertex>
-          transformed = (transformed - vec3(0.0, 3.1, 0.0)) * mix(0.6, 1.0, uLeaf) + vec3(0.0, 3.1, 0.0);`);
+          transformed = (transformed - vec3(0.0, 2.45, 0.0)) * uLeaf + vec3(0.0, 2.45, 0.0);`);
     }
   };
   m.customProgramCacheKey = () => 'forest' + (canopy ? 'C' : '');
@@ -117,6 +117,7 @@ export function Forest({ quality = 'high' }) {
   // 远处的灌木和树干小到看不清：离镜头 260 米以外的地块直接不画
   const details = useRef({});
   const lastCam = useRef({ x: 1e9, z: 1e9 });
+  const canopies = useRef([]);
   useFrame(({ camera }) => {
     const af = SY.a.value * SU.greenShift.value;
     mats.canopy.forEach((m, i) => {
@@ -125,11 +126,13 @@ export function Forest({ quality = 'high' }) {
     });
     mats.shrub.color.copy(SU.meadow.uMid.value).lerp(tmp.copy(SU.canopy[0]), 0.35).multiplyScalar(0.72);
     if (af > 0.001) mats.shrub.color.lerp(afShrub, af * 0.85);
+    const leafy = SU.leaf.value > 0.02;
+    for (const m of canopies.current) if (m) m.visible = leafy;
     if (Math.hypot(camera.position.x - lastCam.current.x, camera.position.z - lastCam.current.z) < 3) return;
     lastCam.current.x = camera.position.x;
     lastCam.current.z = camera.position.z;
     for (const t of tiles) {
-      const near = Math.hypot(t.center.x - camera.position.x, t.center.z - camera.position.z) < 140 + TILE * 0.4;
+      const near = Math.hypot(t.center.x - camera.position.x, t.center.z - camera.position.z) < 180 + TILE * 0.45;
       for (const m of details.current[t.key] || []) if (m) m.visible = near;
     }
   });
@@ -137,16 +140,17 @@ export function Forest({ quality = 'high' }) {
 
   if (!pack) return null;
   // 山林不投影：阴影只覆盖角色周围几十米，远山上几千棵树画进阴影贴图是纯浪费
+  // 树干始终随树冠一起保留，避免远处山坡出现悬浮无干的绿球
   return (
     <group name="forest">
-      {tiles.map((t) => (
+      {tiles.map((t, ti) => (
         <group key={t.key}>
-          <Instances geometry={pack.forest_broad_trunk} material={mats.bark} items={t.broad} colorize={false} meshRef={detailRef(t.key, 0)} />
+          <Instances geometry={pack.forest_broad_trunk} material={mats.bark} items={t.broad} colorize={false} />
           {t.byColor.map((items, k) => (
-            <Instances key={k} geometry={pack.forest_broad_canopy} material={mats.canopy[k]} items={items} />
+            <Instances key={k} geometry={pack.forest_broad_canopy} material={mats.canopy[k]} items={items} meshRef={(m) => { canopies.current[ti * 3 + k] = m; }} />
           ))}
           <Instances geometry={pack.forest_conifer} material={mats.conifer} items={t.conifer} />
-          <Instances geometry={pack.forest_shrub} material={mats.shrub} items={t.shrub} meshRef={detailRef(t.key, 1)} />
+          <Instances geometry={pack.forest_shrub} material={mats.shrub} items={t.shrub} meshRef={detailRef(t.key, 0)} />
         </group>
       ))}
     </group>

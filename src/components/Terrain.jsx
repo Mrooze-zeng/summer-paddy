@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { FIELD, heightAt, dikeT, outsideField, fbm, smoothstep } from '../lib/world.js';
+import { FIELD, heightAt, dikeT, outsideField, fbm, smoothstep, TERRAIN_GRID, terrainSqueeze } from '../lib/world.js';
 import { mulberry } from '../lib/palette.js';
 import { LAYOUT } from '../lib/layout.js';
 import { withSeasonTerrain } from '../lib/seasonShader.js';
@@ -13,7 +13,7 @@ import { roadQuery, riverQuery, ROAD, RIVER } from '../lib/corridor.js';
 import { forestDensity } from '../lib/forest.js';
 
 function buildTerrainGeometry() {
-  const size = 760, seg = 340;
+  const { size, seg } = TERRAIN_GRID;
   const geo = new THREE.PlaneGeometry(size, size, seg, seg);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position;
@@ -36,18 +36,8 @@ function buildTerrainGeometry() {
   const outside = new THREE.Color();
   const tmpC = new THREE.Color();
 
-  // 顶点分布：稻田（±78 米）内均匀加密到约 0.55 米一格，田埂的圆润截面才能表现出来；
-  // 田外间距逐渐放大，到地形边缘约 6 米一格
-  const half = seg / 2, inner = 136, innerSize = 78, outerSegs = half - inner, outerSize = size / 2 - innerSize;
-  const step0 = innerSize / inner, grow = (outerSize - step0 * outerSegs) / (outerSegs * outerSegs);
-  const squeeze = (v) => {
-    const j = Math.abs(v) / (size / 2) * half;
-    const out = j <= inner ? j * step0 : innerSize + step0 * (j - inner) + grow * (j - inner) ** 2;
-    return Math.sign(v) * out;
-  };
-
   for (let i = 0; i < pos.count; i++) {
-    const x = squeeze(pos.getX(i)), z = squeeze(pos.getZ(i));
+    const x = terrainSqueeze(pos.getX(i)), z = terrainSqueeze(pos.getZ(i));
     pos.setXYZ(i, x, heightAt(x, z), z);
 
     const out = outsideField(x, z);

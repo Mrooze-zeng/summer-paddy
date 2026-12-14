@@ -1,4 +1,4 @@
-import { FIELD, heightAt, outsideField, fbm, smoothstep } from './world.js';
+import { FIELD, heightAt, terrainMeshHeightAt, outsideField, fbm, smoothstep } from './world.js';
 import { mulberry } from './palette.js';
 import { corridorClearance } from './corridor.js';
 
@@ -9,7 +9,7 @@ import { corridorClearance } from './corridor.js';
 //   - 避开公路、小河、电线杆和太陡的坡
 
 export const FOREST_PARAMS = {
-  spacing: 6.2,        // 树的候选点间距（米），平衡森林密度与三角形开销
+  spacing: 5.8,        // 树的候选点间距（米），平衡森林密度与三角形开销
   shrubSpacing: 6.8,   // 灌木的候选点间距
   inner: 98,           // 从离中心多远开始长树
   full: 175,           // 到这里达到正常密度
@@ -22,8 +22,8 @@ const P = FOREST_PARAMS;
 export function forestDensity(x, z, h = heightAt(x, z)) {
   const r = Math.hypot(x, z);
   const region = smoothstep(P.inner, P.full, r);
-  const patches = smoothstep(0.36, 0.56, fbm(x * 0.016 + 3.1, z * 0.016 - 5.7, 4));
-  const high = 1 - 0.5 * smoothstep(70, 95, h);        // 最高的山头稀疏一些
+  const patches = smoothstep(0.34, 0.55, fbm(x * 0.016 + 3.1, z * 0.016 - 5.7, 4));
+  const high = 1 - 0.65 * smoothstep(58, 88, h);        // 高海拔山顶稀疏，呈自然林线
   return region * patches * high;
 }
 
@@ -53,13 +53,16 @@ function build(scale = 1) {
       const h = heightAt(x, z);
       const dens = forestDensity(x, z, h);
       if (roll > dens * 0.92) continue;
-      if (slopeAt(x, z) > 1.7) continue;
-      const r = Math.hypot(x, z);
-      const far = 1 + 0.9 * smoothstep(170, 370, r);             // 远处的树略大，免得糊成一片
-      const isConifer = rand() < 0.12 + 0.75 * smoothstep(18, 55, h);
-      const s = (0.9 + rand() * 0.68) * far;
-      const tone = 0.82 + rand() * 0.3;
-      const item = { x, y: h - 0.15, z, s, sy: s * (0.85 + rand() * 0.35), rot: rand() * Math.PI * 2, tone };
+      const slope = slopeAt(x, z);
+      if (slope > 1.45) continue;
+      const meshH = terrainMeshHeightAt(x, z);
+      const groundH = Math.min(h, meshH);
+      const altScale = 1 - 0.28 * smoothstep(32, 85, groundH);        // 越高海拔的山地树木越小巧贴合山体
+      const isConifer = rand() < 0.14 + 0.74 * smoothstep(18, 52, groundH);
+      const s = (0.76 + rand() * 0.48) * altScale;
+      const tone = 0.84 + rand() * 0.28;
+      // 严密对齐渲染三角面实际高度并随坡度沉根，杜绝远山树木悬空
+      const item = { x, y: groundH - 0.28 - slope * 0.24, z, s, sy: s * (0.88 + rand() * 0.26), rot: rand() * Math.PI * 2, tone };
       if (isConifer) conifer.push(item);
       else { item.c = rand() < 0.45 ? 0 : rand() < 0.4 ? 1 : 2; broad.push(item); }
       if (Math.abs(x) < 176 && Math.abs(z) < 176) colliders.push({ x, z, r: 0.35 * s });
@@ -77,11 +80,13 @@ function build(scale = 1) {
       const h = heightAt(x, z);
       const d = forestDensity(x, z, h);
       const edgeK = Math.sin(Math.min(1, d) * Math.PI);                // 林缘
-      const p = (0.08 + 0.55 * edgeK + 0.12 * d) * smoothstep(P.inner - 12, P.inner + 40, r) * (1 - 0.6 * smoothstep(70, 92, h));
+      const p = (0.08 + 0.55 * edgeK + 0.12 * d) * smoothstep(P.inner - 12, P.inner + 40, r) * (1 - 0.65 * smoothstep(62, 88, h));
       if (roll > p) continue;
-      if (slopeAt(x, z) > 1.9) continue;
-      const s = (0.7 + rand() * 0.9) * (1 + 0.6 * smoothstep(170, 370, r));
-      shrub.push({ x, y: h - 0.1, z, s, sy: s * (0.7 + rand() * 0.5), rot: rand() * Math.PI * 2, tone: 0.8 + rand() * 0.35 });
+      const slope = slopeAt(x, z);
+      if (slope > 1.65) continue;
+      const groundH = Math.min(h, terrainMeshHeightAt(x, z));
+      const s = (0.65 + rand() * 0.60) * (1 - 0.22 * smoothstep(35, 85, groundH));
+      shrub.push({ x, y: groundH - 0.16 - slope * 0.18, z, s, sy: s * (0.72 + rand() * 0.42), rot: rand() * Math.PI * 2, tone: 0.8 + rand() * 0.35 });
     }
   }
   return { broad, conifer, shrub, colliders };

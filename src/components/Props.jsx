@@ -15,28 +15,39 @@ const LEAVES = ['#5f9a34', '#78ad42', '#4f8a2e'];
 const CANOPY = Object.fromEntries(LEAVES.map((c) => [c, swaying(new THREE.MeshToonMaterial({ color: c, gradientMap: TOON_GRADIENT }), 0.14, SU.leaf)]));
 const BARK = withSnow(new THREE.MeshToonMaterial({ color: '#6b4a2f', gradientMap: TOON_GRADIENT }), 0.45);
 
-// 每棵树拆成：Blender 雕塑感树干、6 根枝干、4～6 个叶团簇（三种颜色）。
+// 每棵树拆成：Blender 雕塑感树干、5～6 根自树干内部自然伸出的主枝、以及严密包裹枝梢的叶团簇（不穿模、不悬空）。
 function buildTreeInstances(list) {
   const m4 = () => new THREE.Matrix4();
   const trunks = [], branches = [], blobs = [[], [], []];
   const e = new THREE.Euler(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3();
+  const tip = new THREE.Vector3();
   for (const t of list) {
     const tree = m4().compose(p.set(t.x, t.y, t.z), q.setFromEuler(e.set(0, t.rot, 0)), sc.setScalar(t.scale));
     trunks.push(tree);
     const rb = mulberry(t.seed * 131);
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2 + rb() * 0.5, tilt = 0.5 + rb() * 0.5, len = 1.4 + rb() * 1.1, y = 2.1 + rb() * 0.8;
-      const local = m4().compose(p.set(0, y, 0), q.setFromEuler(e.set(0, a, tilt)), sc.set(1, len, 1));
-      branches.push(tree.clone().multiply(local));
-    }
     const rc = mulberry(t.seed * 97);
-    const n = 4 + Math.floor(rc() * 3);
-    for (let i = 0; i < n; i++) {
-      const r = 1.1 + rc() * 0.9;
-      const pos = [(rc() - 0.5) * 2.2, 2.9 + rc() * 1.6, (rc() - 0.5) * 2.2];
-      const local = m4().compose(p.set(...pos), q.identity(), sc.setScalar(r));
-      blobs[(i + t.seed) % 3].push(tree.clone().multiply(local));
+    const branchCount = 5;
+    for (let i = 0; i < branchCount; i++) {
+      // 树枝根部严格处于 2.85m 树干上段内部 (1.85..2.45m)，角度均匀分布互不交叉穿模
+      const a = (i / branchCount) * Math.PI * 2 + (rb() - 0.5) * 0.35;
+      const tilt = 0.44 + rb() * 0.24;
+      const len = 1.05 + rb() * 0.42;
+      const y = 1.85 + (i / branchCount) * 0.50 + rb() * 0.12;
+      e.set(0, a, tilt);
+      const local = m4().compose(p.set(0, y, 0), q.setFromEuler(e), sc.set(1, len, 1));
+      branches.push(tree.clone().multiply(local));
+
+      // 叶团围绕每根枝梢自然生长，枝梢完整包覆于叶团内部
+      tip.set(0, len * 0.92, 0).applyEuler(e);
+      tip.y += y + 0.18 + (rc() - 0.5) * 0.16;
+      const r = 1.12 + rc() * 0.42;
+      const blobLocal = m4().compose(tip, q.identity(), sc.setScalar(r));
+      blobs[(i + t.seed) % 3].push(tree.clone().multiply(blobLocal));
     }
+    // 顶部主冠覆盖树干顶梢
+    const apexR = 1.42 + rc() * 0.35;
+    const apexLocal = m4().compose(p.set((rc() - 0.5) * 0.25, 3.32 + rc() * 0.25, (rc() - 0.5) * 0.25), q.identity(), sc.setScalar(apexR));
+    blobs[(t.seed + 2) % 3].push(tree.clone().multiply(apexLocal));
   }
   return { trunks, branches, blobs };
 }

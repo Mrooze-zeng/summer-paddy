@@ -105,28 +105,29 @@ def make_sculpt_blob(name, center=(0, 0, 0), radius=1.0, scale=(1, 1, 1), subdiv
 # 1. 近景大树与农田边树木（对应 Props.jsx <Trees>）
 # =====================================================================
 def build_field_trees():
-    # 有机粗壮根颈 + 微弯树干（保留树皮凹凸纹理）
+    # 有机粗壮根颈 + 微弯树干（高达 2.85m，确保树枝完全从实木主干内部生出）
     make_organic_loft(
         "tree_trunk",
         [
+            (-0.20, 0.48, 0.00, 0.00),
             (0.00, 0.44, 0.00, 0.00),
             (0.28, 0.33, 0.01, -0.01),
-            (0.65, 0.27, 0.03, 0.00),
-            (1.30, 0.23, 0.05, 0.02),
-            (2.05, 0.19, 0.01, 0.04),
-            (2.65, 0.14, -0.02, 0.02),
+            (0.70, 0.27, 0.03, 0.00),
+            (1.40, 0.22, 0.04, 0.02),
+            (2.15, 0.18, 0.01, 0.03),
+            (2.85, 0.13, -0.01, 0.02),
         ],
         segs=10, wobble=0.10, seed=11, cap_top=True,
     )
     make_organic_loft(
         "tree_branch",
         [
-            (0.00, 0.088, 0.00, 0.00),
-            (0.42, 0.062, 0.03, 0.01),
-            (0.78, 0.042, 0.05, -0.02),
-            (1.02, 0.022, 0.02, -0.01),
+            (0.00, 0.078, 0.00, 0.00),
+            (0.40, 0.054, 0.02, 0.01),
+            (0.75, 0.036, 0.03, -0.01),
+            (1.00, 0.018, 0.01, -0.01),
         ],
-        segs=7, wobble=0.06, seed=19, cap_top=True,
+        segs=7, wobble=0.05, seed=19, cap_top=True,
     )
     # 细腻蓬松雕塑叶团簇（subdiv=2 平滑轮廓）
     make_sculpt_blob("tree_blob", radius=1.0, scale=(1.04, 1.00, 0.90), subdiv=2, seed=23, amp=0.15)
@@ -163,27 +164,34 @@ def build_poplars():
 # 3. 远山森林（低面数兼顾几千棵 GPU 实例化性能）
 # =====================================================================
 def build_forest():
-    make_organic_loft(
-        "forest_broad_trunk",
-        [(0.0, 0.25, 0.0, 0.0), (1.2, 0.18, 0.04, 0.02), (2.4, 0.12, 0.0, 0.03)],
-        segs=5, wobble=0.05, seed=51,
-    )
-    # 两团融合的阔叶树冠（中心仍在 z ≈ 3.1，匹配 Forest.jsx 冬天落叶收缩 shader）
-    c1 = make_sculpt_blob("fc_a", center=(0.0, 0.0, 3.25), radius=1.75, scale=(1.02, 1.0, 0.94), subdiv=0, seed=53, amp=0.14)
-    c2 = make_sculpt_blob("fc_b", center=(0.72, -0.25, 2.85), radius=1.35, scale=(1.0, 1.0, 1.0), subdiv=0, seed=59, amp=0.14)
+    # 远山阔叶树干 + 分叉枝丫（带深根基下延 -0.90m，斜坡上也绝不浮空）
+    trunk_parts = [
+        make_organic_loft(
+            "fbr_t",
+            [(-0.90, 0.34, 0.0, 0.0), (0.0, 0.24, 0.0, 0.0), (1.1, 0.17, 0.03, 0.02), (2.25, 0.11, 0.0, 0.02)],
+            segs=5, wobble=0.04, seed=51,
+        ),
+        make_organic_loft("fbr_b1", [(1.45, 0.075, 0.0, 0.0), (2.35, 0.03, 0.45, 0.12)], segs=4),
+        make_organic_loft("fbr_b2", [(1.60, 0.07, 0.0, 0.0), (2.40, 0.03, -0.42, -0.18)], segs=4),
+    ]
+    join_objects("forest_broad_trunk", trunk_parts)
+
+    # 紧凑融合的阔叶树冠（贴合主干顶端 z ≈ 2.25..2.55，不浮空）
+    c1 = make_sculpt_blob("fc_a", center=(0.0, 0.0, 2.55), radius=1.50, scale=(1.04, 1.0, 0.92), subdiv=0, seed=53, amp=0.13)
+    c2 = make_sculpt_blob("fc_b", center=(0.56, -0.18, 2.30), radius=1.12, scale=(1.0, 1.0, 0.96), subdiv=0, seed=59, amp=0.13)
     join_objects("forest_broad_canopy", [c1, c2])
 
-    # 3 层针叶松 + 树干（顶点色：树干 #5a4030，树冠 #ffffff，匹配 conifer vertexColors）
+    # 3 层针叶松 + 深根基树干（-0.90m 扎根入坡地，底层树裙压低至 0.35m，远看紧贴山坡不悬空）
     parts = [
-        make_organic_loft("fcon_t", [(0.0, 0.17, 0.0, 0.0), (1.5, 0.10, 0.0, 0.0)], segs=5, color="#5a4030"),
+        make_organic_loft("fcon_t", [(-0.90, 0.28, 0.0, 0.0), (0.0, 0.19, 0.0, 0.0), (1.3, 0.10, 0.0, 0.0)], segs=5, color="#5a4030"),
     ]
-    for z0, z1, r0, r1 in [(1.1, 3.6, 1.48, 0.35), (2.4, 4.7, 1.12, 0.25), (3.5, 5.6, 0.72, 0.02)]:
-        parts.append(make_organic_loft(f"fcon_{z0}", [(z0, r0, 0, 0), (z1, r1, 0, 0)], segs=6, wobble=0.06, seed=int(z0 * 10), color="#ffffff"))
+    for z0, z1, r0, r1 in [(0.35, 2.25, 1.38, 0.35), (1.45, 3.25, 1.02, 0.22), (2.45, 4.25, 0.65, 0.02)]:
+        parts.append(make_organic_loft(f"fcon_{z0}", [(z0, r0, 0, 0), (z1, r1, 0, 0)], segs=6, wobble=0.05, seed=int(z0 * 10), color="#ffffff"))
     join_objects("forest_conifer", parts)
 
-    # 山坡灌木簇
-    s1 = make_sculpt_blob("fs_a", center=(0.0, 0.0, 0.45), radius=1.05, scale=(1.0, 1.0, 0.65), subdiv=0, seed=61, amp=0.14)
-    s2 = make_sculpt_blob("fs_b", center=(0.65, -0.15, 0.35), radius=0.75, scale=(1.0, 1.0, 0.62), subdiv=0, seed=67, amp=0.14)
+    # 山坡灌木簇（底面深入坡地 -0.25m）
+    s1 = make_sculpt_blob("fs_a", center=(0.0, 0.0, 0.18), radius=0.98, scale=(1.0, 1.0, 0.72), subdiv=0, seed=61, amp=0.14)
+    s2 = make_sculpt_blob("fs_b", center=(0.58, -0.14, 0.12), radius=0.72, scale=(1.0, 1.0, 0.68), subdiv=0, seed=67, amp=0.14)
     join_objects("forest_shrub", [s1, s2])
 
 

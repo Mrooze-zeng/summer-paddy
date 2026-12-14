@@ -166,9 +166,9 @@ export function Poplars() {
       m.compose(p.set(t.x, t.y, t.z), q.setFromEuler(e.set((rand() - 0.5) * 0.04, t.rot, (rand() - 0.5) * 0.04)), s.set(1, t.height * 0.82, 1));
       trunks.current.setMatrixAt(i, m);
       for (let k = 0; k < 8; k++) {
-        const y0 = t.y + t.height * (0.3 + (k / 8) * 0.55);
-        const len = t.height * (0.25 - (k / 8) * 0.12) * (0.8 + rand() * 0.4);
-        m.compose(p.set(t.x, y0, t.z), q.setFromEuler(e.set(0.28 + rand() * 0.2, (k / 8) * Math.PI * 2 * 2.6 + rand(), 0, 'YXZ')), s.set(1, len, 1));
+        const y0 = t.y + t.height * (0.28 + (k / 8) * 0.46);
+        const len = t.height * (0.14 - (k / 8) * 0.06) * (0.85 + rand() * 0.3);
+        m.compose(p.set(t.x, y0, t.z), q.setFromEuler(e.set(0.22 + rand() * 0.14, (k / 8) * Math.PI * 2 * 2.6 + rand(), 0, 'YXZ')), s.set(1, len, 1));
         branches.current.setMatrixAt(i * 8 + k, m);
       }
       const n = 5 + Math.floor(rand() * 3);

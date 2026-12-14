@@ -1,4 +1,4 @@
-import { FIELD, heightAt, outsideField } from './world.js';
+import { FIELD, heightAt, terrainMeshHeightAt, outsideField } from './world.js';
 import { mulberry } from './palette.js';
 import { corridorClearance, getRoadPath, riverQuery, ROAD } from './corridor.js';
 
@@ -16,7 +16,7 @@ function buildLayout() {
     if (Math.abs(z - (FIELD.half + 6)) < 4) continue;
     if (corridorClearance(x, z) < 5) continue;          // 不长在公路和河上
     const scale = 0.8 + rand() * 0.8;
-    trees.push({ x, y: heightAt(x, z) - 0.1, z, scale, rot: rand() * 6, seed: i + 1 });
+    trees.push({ x, y: Math.min(heightAt(x, z), terrainMeshHeightAt(x, z)) - 0.18, z, scale, rot: rand() * 6, seed: i + 1 });
     colliders.push({ x, z, r: 0.5 * scale });
   }
 
@@ -73,7 +73,7 @@ function buildLayout() {
         if (outsideField(p.x, p.z) < 1 || corridorClearance(p.x, p.z) < 1.5) continue;
         if (Math.hypot(p.x - hx, p.z - hz) < 7) continue;
         const height = 11 + rand() * 5;
-        poplars.push({ x: p.x, y: heightAt(p.x, p.z) - 0.1, z: p.z, height, rot: rand() * 6, seed: i });
+        poplars.push({ x: p.x, y: Math.min(heightAt(p.x, p.z), terrainMeshHeightAt(p.x, p.z)) - 0.22, z: p.z, height, rot: rand() * 6, seed: i });
         colliders.push({ x: p.x, z: p.z, r: 0.35 });
       }
     }
