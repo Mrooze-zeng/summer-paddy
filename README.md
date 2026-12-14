@@ -2,7 +2,7 @@
 
 一个基于 **React 19 + @react-three/fiber 9 + Three.js** 构建的风格化田园 3D 开放小世界：风吹稻浪的水田、浅蓝灰柏油公路与白杨、鹅卵石小河与芦苇、受惊飞起的白鹭，以及可操控的四季度换装小孩。场景融合了 **Summer Afternoon** 风格的通透粉彩光影、`ramps.png` 色带采样与四面体 3D LUT 调色，并支持 **24 小时昼夜**、**春 / 夏 / 秋 / 冬四季**与 **晴 / 多云 / 雨 / 雷雨 / 雾五种天气**的任意实时过渡。
 
-场景地形、水体、天空云层、大批植被与实时环境音效由代码程序化生成，**主角及核心景物、生物网格则通过 `scripts/blender/*.py` 在 Blender 5.x 中建模并导出为二进制 `.bin` 模型（`public/models/*.bin`）**，实现兼顾细腻造型、零依赖快速解析与高性能实例化渲染的田园体验。
+场景地形、水体、天空云层、大批植被由代码程序化生成，**主角及核心景物、生物网格则通过 `scripts/blender/*.py` 在 Blender 5.x 中建模并导出为二进制 `.bin` 模型（`public/models/*.bin`）**，音效采用真实采集的环境音频轨与脚步采样（`public/audio/*.mp3`）结合 Web Audio 动态混音。
 
 在线体验：<https://mrooze-zeng.github.io/summer-paddy/>
 
@@ -144,6 +144,12 @@ assets/
 public/
   lut-afternoon.bin      33×33×33 午后 3D LUT 调色数据
   ramps.png              100 行调色带纹理（地形、草叶、角色共同采样）
+  audio/
+    forest.mp3           真实林间鸟鸣与微风环境录音
+    beach.mp3            真实水流与雨声质感环境录音
+    footsteps.mp3        真实录制的脚步采样音频
+    song.mp3             田园午后原声背景音乐
+    click1.mp3           界面按钮点击反馈音
   models/
     character.bin        主角 22 骨模型、四季服饰子网格与动作（SPBIN001 二进制导出）
     props.bin            小屋（body/roof/windows）、稻草人、自行车、电线杆、里程桩
@@ -202,7 +208,7 @@ src/
     cloudShadow.js       云影 GLSL 函数注入
     materials.js         卡通材质与树冠摆动材质工具
     Input.js             键盘、鼠标与触屏虚拟摇杆输入
-    Ambience.js          Web Audio 实时环境音与多地面质感脚步声合成
+    Ambience.js          真实 MP3 环境音轨（林间/流水/脚步/原声/点击）与物理声场混合器
 ```
 
 ---

@@ -16,6 +16,8 @@ export const store = {
     facing: 0,
     speed: 0,
     wading: false,
+    riverNear: 0,
+    frozen: false,
   },
   spawnRipple: () => {}, // 由 <Ripples> 注册
   footstep: () => {}, // (地面种类, 力度) => 播放脚步声，由 App 接到环境音上

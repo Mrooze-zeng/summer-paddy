@@ -40,7 +40,18 @@ export default function App() {
   useEffect(() => {
     WEATHER.onThunder = (delay, volume) => ambience.thunder(delay, volume);
     store.footstep = (kind, k) => ambience.footstep(kind, k);
-    const id = setInterval(() => ambience.updateEnv({ hour: TOD.hour, rain: WEATHER.p.rain, wind: WEATHER.p.wind }), 500);
+    const id = setInterval(
+      () =>
+        ambience.updateEnv({
+          hour: TOD.hour,
+          rain: WEATHER.p.rain,
+          wind: WEATHER.p.wind,
+          overcast: WEATHER.p.overcast,
+          riverNear: store.player.riverNear,
+          frozen: store.player.frozen,
+        }),
+      500,
+    );
     return () => { clearInterval(id); WEATHER.onThunder = null; };
   }, [ambience]);
 
@@ -48,6 +59,11 @@ export default function App() {
     store.started = true;
     setStarted(true);
     setSoundOn(ambience.toggle());
+    ambience.playClick();
+  };
+
+  const onToolbarClick = (e) => {
+    if (e.target.closest('button')) ambience.playClick();
   };
 
   return (
@@ -76,7 +92,7 @@ export default function App() {
         <div id="stats">{riceCount.toLocaleString()} 丛稻子</div>
       </div>
 
-      <div id="toolbar" className={started ? 'show' : ''}>
+      <div id="toolbar" className={started ? 'show' : ''} onClick={onToolbarClick}>
         <div className="row">
           {SEASON_LIST.map((s) => (
             <button key={s.key} className={season === s.key ? 'active' : ''} onClick={() => changeSeason(s.key)}>{s.label}</button>

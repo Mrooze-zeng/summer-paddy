@@ -205,6 +205,9 @@ export function Player({ sunRef, season }) {
     }
     p.speed = speed;
     p.wading = wading;
+    p.frozen = surf.frozen;
+    const rd = riverQuery(p.pos.x, p.pos.z).d;
+    p.riverNear = wading ? 1 : Math.max(0, 1 - Math.max(0, rd - RIVER.half) / 24);
 
     hero.current.position.copy(p.pos);
     hero.current.rotation.y = p.facing;
