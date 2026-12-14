@@ -1,12 +1,11 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { clone as cloneSkinnedScene } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { TOD, PALETTE, sunDir } from '../lib/palette.js';
 import { WEATHER } from '../lib/weather.js';
 import { getRampTexture } from '../lib/ramps.js';
+import { loadCharacterBin } from '../lib/models.js';
 
-// 加载 Blender 建模并导出的 character.glb（含四季服装子网格、骨骼蒙皮、idle/run/air/bored 动画），
+// 加载 Blender 建模并导出的 models/character.bin（含四季服装子网格、骨骼蒙皮、idle/run/air/bored/stretch 动画），
 // 并使用 Summer Afternoon 的 _colorinfo + ramps.png 角色阶调着色器。
 
 const SEASON_STYLE = {
@@ -31,12 +30,9 @@ const SEASON_STYLE = {
 let assetPromise = null;
 function loadCharacterAsset() {
   if (assetPromise) return assetPromise;
-  const base = (import.meta.env.BASE_URL || '/').replace(/\/?$/, '/');
-
-  const gltfLoader = new GLTFLoader();
-  assetPromise = gltfLoader.loadAsync(`${base}models/character.glb`).then((gltf) => ({
-    scene: gltf.scene,
-    animations: gltf.animations,
+  assetPromise = loadCharacterBin('models/character.bin').then((binAsset) => ({
+    instantiate: binAsset.instantiate,
+    animations: binAsset.animations,
     rampTex: getRampTexture(),
   }));
   return assetPromise;
@@ -142,19 +138,15 @@ export const Character = forwardRef(function Character({ season = 'summer', ...p
 
   const rig = useMemo(() => {
     if (!asset) return null;
-    const root = cloneSkinnedScene(asset.scene);
+    const { root, meshes } = asset.instantiate();
     const mainMat = createKidMaterial(asset.rampTex, false);
     const scarfMat = createKidMaterial(asset.rampTex, true);
-    const meshes = new Map();
 
-    root.traverse((obj) => {
-      if (!obj.isMesh) return;
-      const key = obj.name.startsWith('char_') || obj.name.startsWith('outfit_') ? obj.name : obj.parent?.name || obj.name;
+    meshes.forEach((obj, key) => {
       obj.material = key === 'outfit_scarf' ? scarfMat : mainMat;
       obj.castShadow = true;
       obj.receiveShadow = true;
       obj.frustumCulled = false;
-      meshes.set(key, obj);
     });
 
     const mixer = new THREE.AnimationMixer(root);

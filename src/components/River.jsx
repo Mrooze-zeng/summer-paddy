@@ -154,7 +154,7 @@ function* riverSamples(rand, perMeter, maxR, dMin, dMax) {
 const PEBBLE_COLORS = ['#b9b3a5', '#a49c8c', '#cfc8b8', '#8e8a80', '#c2ab8e', '#9fa3a0', '#d8d2c4'];
 
 export function Pebbles({ max = 7000 }) {
-  const pack = useModelPack('models/foliage_props.glb');
+  const pack = useModelPack('models/foliage_props.bin');
   const ref = useRef();
   const pebbleMat = useMemo(() => withSnow(new THREE.MeshLambertMaterial(), 0.8), []);
   useLayoutEffect(() => {

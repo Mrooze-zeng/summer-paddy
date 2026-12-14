@@ -17,7 +17,7 @@ const FLY_BODY_MAT = toon('#ffffff', { vertexColors: true });
 const FLY_WING_MAT = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false });
 
 export function Dragonflies({ count = 26 }) {
-  const pack = useModelPack('models/creatures.glb');
+  const pack = useModelPack('models/creatures.bin');
   const flies = useMemo(() => {
     const rand = mulberry(31);
     return Array.from({ length: count }, () => ({
@@ -75,7 +75,7 @@ export function Dragonflies({ count = 26 }) {
 // ---------- 蝴蝶：贴着田埂和花丛翩翩飞 ----------
 const BUTTERFLY_MAT = new THREE.MeshBasicMaterial({ color: '#ffffff', side: THREE.DoubleSide });
 export function Butterflies({ count = 16 }) {
-  const pack = useModelPack('models/creatures.glb');
+  const pack = useModelPack('models/creatures.bin');
   const flies = useMemo(() => {
     const rand = mulberry(616);
     const colors = ['#fff8e6', '#ffe066', '#ffd2a1', '#ffffff'];
@@ -134,7 +134,7 @@ export function Butterflies({ count = 16 }) {
 // ---------- 停在电线上的小鸟（Blender 建模 + 偶尔转头） ----------
 const BIRD_MAT = toon('#ffffff', { vertexColors: true });
 export function WireBirds({ count = 9 }) {
-  const pack = useModelPack('models/creatures.glb');
+  const pack = useModelPack('models/creatures.bin');
   const birds = useMemo(() => {
     const rand = mulberry(2024);
     const poles = LAYOUT.poles;

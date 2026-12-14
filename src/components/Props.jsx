@@ -201,8 +201,8 @@ const TREE_LIST = [...LAYOUT.trees, LAYOUT.bigTree];
 
 export function Props() {
   const { scarecrows, hut, poles } = LAYOUT;
-  const propsPack = useModelPack('models/props.glb');
-  const foliagePack = useModelPack('models/foliage_props.glb');
+  const propsPack = useModelPack('models/props.bin');
+  const foliagePack = useModelPack('models/foliage_props.bin');
   const lamp = useRef();
   useFrame(() => {
     // 同步小屋日照/阴天柔和对比与入夜窗灯

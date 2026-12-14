@@ -1,7 +1,7 @@
 """
 Blender 5.x 无头建模脚本：仿照 Summer Afternoon 的制作方式构建夏稻田主角模型、
 22 骨骨架、平滑蒙皮权重、_colorinfo 自定义顶点属性与 idle/run/air/bored/stretch 动画，
-并包含春夏秋冬四季服装子网格，保存 assets/character.blend 并导出 public/models/character.glb。
+并包含春夏秋冬四季服装子网格，保存 assets/character.blend 并导出 public/models/character.bin。
 """
 import math
 import pathlib
@@ -17,7 +17,7 @@ if str(HERE) not in sys.path:
 from blender_utils import ASSETS_DIR, MODELS_DIR, clear_scene, save_and_export
 
 BLEND_PATH = ASSETS_DIR / "character.blend"
-GLB_PATH = MODELS_DIR / "character.glb"
+BIN_PATH = MODELS_DIR / "character.bin"
 
 
 def make_loft_obj(name, rings, segs=24, cap_top=True, cap_bottom=True, subsurf=1):
@@ -931,15 +931,10 @@ def main():
 
     save_and_export(
         BLEND_PATH,
-        GLB_PATH,
+        BIN_PATH,
         export_apply=False,
         export_texcoords=False,
-        export_normals=True,
-        export_attributes=True,
         export_skins=True,
-        export_animations=True,
-        export_animation_mode="ACTIONS",
-        export_frame_step=1,
     )
 
 

@@ -2,7 +2,7 @@
 Blender 5.x 生态生物建模脚本：
 生成分段可动白鹭（egret_body / egret_neck_0..2 / egret_head / egret_legs / egret_wing / egret_tip）、
 电线小鸟（wire_bird_body / wire_bird_head）、蜻蜓（dragonfly_body / dragonfly_wing）、
-蝴蝶翅膀（butterfly_wing），写入线性顶点色 COLOR_0，保存 assets/creatures.blend 并导出 public/models/creatures.glb。
+蝴蝶翅膀（butterfly_wing），写入线性顶点色 COLOR_0，保存 assets/creatures.blend 并导出 public/models/creatures.bin。
 """
 import math
 import pathlib
@@ -27,7 +27,7 @@ from blender_utils import (
 )
 
 BLEND_PATH = ASSETS_DIR / "creatures.blend"
-GLB_PATH = MODELS_DIR / "creatures.glb"
+BIN_PATH = MODELS_DIR / "creatures.bin"
 
 
 def make_sphere(name, center, scale, segs=16, rings=12, color="#ffffff"):
@@ -358,7 +358,7 @@ def main():
     build_dragonfly()
     build_butterfly()
 
-    save_and_export(BLEND_PATH, GLB_PATH, export_texcoords=False)
+    save_and_export(BLEND_PATH, BIN_PATH, export_texcoords=False)
 
 
 if __name__ == "__main__":

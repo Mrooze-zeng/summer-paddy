@@ -2,7 +2,7 @@
 
 一个基于 **React 19 + @react-three/fiber 9 + Three.js** 构建的风格化田园 3D 开放小世界：风吹稻浪的水田、浅蓝灰柏油公路与白杨、鹅卵石小河与芦苇、受惊飞起的白鹭，以及可操控的四季度换装小孩。场景融合了 **Summer Afternoon** 风格的通透粉彩光影、`ramps.png` 色带采样与四面体 3D LUT 调色，并支持 **24 小时昼夜**、**春 / 夏 / 秋 / 冬四季**与 **晴 / 多云 / 雨 / 雷雨 / 雾五种天气**的任意实时过渡。
 
-场景地形、水体、天空云层、大批植被与实时环境音效由代码程序化生成，**主角及核心景物、生物网格则通过 `scripts/blender/*.py` 在 Blender 5.x 中建模并导出至 `public/models/*.glb`**，实现兼顾细腻造型与高性能实例化渲染的田园体验。
+场景地形、水体、天空云层、大批植被与实时环境音效由代码程序化生成，**主角及核心景物、生物网格则通过 `scripts/blender/*.py` 在 Blender 5.x 中建模并导出为二进制 `.bin` 模型（`public/models/*.bin`）**，实现兼顾细腻造型、零依赖快速解析与高性能实例化渲染的田园体验。
 
 在线体验：<https://mrooze-zeng.github.io/summer-paddy/>
 
@@ -23,15 +23,15 @@ npm run preview    # 预览打包结果
 
 ### Blender 资产重生成（可选）
 
-如果修改了 `scripts/blender/` 下的无头建模脚本，可使用 Blender 5.x 重新生成 `assets/*.blend` 与 `public/models/*.glb`：
+如果修改了 `scripts/blender/` 下的无头建模脚本，可使用 Blender 5.x 重新生成 `assets/*.blend` 与 `public/models/*.bin`：
 
 ```bash
-blender -b --python scripts/blender/build_all.py             # 一键重生成全部 .blend 与 .glb
+blender -b --python scripts/blender/build_all.py             # 一键重生成全部 .blend 与 .bin
 # 或按需单独生成：
-blender -b --python scripts/blender/build_character.py       # 生成 public/models/character.glb
-blender -b --python scripts/blender/build_props.py           # 生成 public/models/props.glb
-blender -b --python scripts/blender/build_creatures.py       # 生成 public/models/creatures.glb
-blender -b --python scripts/blender/build_foliage_props.py   # 生成 public/models/foliage_props.glb
+blender -b --python scripts/blender/build_character.py       # 生成 public/models/character.bin
+blender -b --python scripts/blender/build_props.py           # 生成 public/models/props.bin
+blender -b --python scripts/blender/build_creatures.py       # 生成 public/models/creatures.bin
+blender -b --python scripts/blender/build_foliage_props.py   # 生成 public/models/foliage_props.bin
 ```
 
 ---
@@ -124,12 +124,12 @@ blender -b --python scripts/blender/build_foliage_props.py   # 生成 public/mod
 
 | 依赖 | 用途 |
 | --- | --- |
-| [three](https://threejs.org/) `0.170.0` | 3D 渲染内核、自定义着色器注入、GLB 资源加载 |
+| [three](https://threejs.org/) `0.170.0` | 3D 渲染内核、自定义着色器注入、`.bin` 二进制模型加载 |
 | [@react-three/fiber](https://docs.pmnd.rs/react-three-fiber) `9.8.2` | 用 React 声明式组件与 `useFrame` 管理 3D 场景 |
 | [@react-three/postprocessing](https://github.com/pmndrs/react-postprocessing) `3.2.2` / `postprocessing` `6.39.6` | 四面体 3D LUT 后处理、ToneMapping、SMAA、夜间微 Bloom |
 | React `19.3.1` | 控制面板与 HUD 界面 |
 | Vite `5.4.21` | 开发服务器与静态构建打包 |
-| Blender `5.x`（可选离线资产管线） | `scripts/blender/*.py` 无头建模、骨骼蒙皮、动画烘焙与 GLB 导出 |
+| Blender `5.x`（可选离线资产管线） | `scripts/blender/*.py` 无头建模、骨骼蒙皮、动画烘焙与 `.bin` 导出 |
 
 ---
 
@@ -145,12 +145,12 @@ public/
   lut-afternoon.bin      33×33×33 午后 3D LUT 调色数据
   ramps.png              100 行调色带纹理（地形、草叶、角色共同采样）
   models/
-    character.glb        主角 22 骨模型、四季服饰子网格与动作（Blender 导出）
-    props.glb            小屋（body/roof/windows）、稻草人、自行车、电线杆、里程桩
-    creatures.glb        白鹭、电线小鸟、蜻蜓、蝴蝶模型
-    foliage_props.glb    近景树、白杨、远山树/灌木、野花、浮萍、鹅卵石
+    character.bin        主角 22 骨模型、四季服饰子网格与动作（SPBIN001 二进制导出）
+    props.bin            小屋（body/roof/windows）、稻草人、自行车、电线杆、里程桩
+    creatures.bin        白鹭、电线小鸟、蜻蜓、蝴蝶模型
+    foliage_props.bin    近景树、白杨、远山树/灌木、野花、浮萍、鹅卵石
 scripts/blender/
-  blender_utils.py       共享路径解析、顶点色/法线设置与 GLB 导出工具
+  blender_utils.py       共享路径解析、顶点色/法线设置与 .bin 二进制导出工具
   build_all.py           一键按序构建全部 Blender 资产的入口脚本
   build_character.py     Blender 无头构建主角网格、骨架、权重与动画
   build_props.py         Blender 无头构建建筑与田园道具
@@ -180,11 +180,11 @@ src/
     Details.jsx          野花、浮萍、飘落粒子（花瓣/花粉/萤火虫/落叶/雪）、自行车
     Critters.jsx         蜻蜓、蝴蝶、电线上的小鸟
     Egrets.jsx           站立 / 啄食 / 惊飞 / 飞越的白鹭群
-    Character.jsx        加载 models/character.glb、四季换装、_colorinfo 阶调着色器与动作混合器
+    Character.jsx        加载 models/character.bin、四季换装、_colorinfo 阶调着色器与动作混合器
     Player.jsx           移动 / 跳跃 / 碰撞 / 涉水 / 冰面行走、雨水雪天自主 AI 与相机跟随
     Effects.jsx          3D LUT 调色、ToneMapping、夜间微 Bloom 与 SMAA
   lib/
-    models.js            GLB 模型包加载与 Geometry 缓存工具
+    models.js            .bin 模型包加载（SPBIN001 解析）与 Geometry / 骨骼缓存工具
     ramps.js             加载共享 ramps.png 色带纹理
     params.js            解析 URL 查询参数
     world.js             地形高度 heightAt()、田埂轮廓、水位与地表类型判断

@@ -5,7 +5,7 @@ Blender 5.x 自然植被与地表细节建模脚本：
   - 公路白杨树（保留圆柱 UV 供斑纹树皮贴图）：poplar_trunk, poplar_branch, poplar_blob
   - 远山森林（极简低面数保持高帧率）：forest_broad_trunk, forest_broad_canopy, forest_conifer, forest_shrub
   - 地表细节：wildflower_stem, wildflower_head, duckweed_cluster, pebble
-保存 assets/foliage_props.blend 并导出 public/models/foliage_props.glb。
+保存 assets/foliage_props.blend 并导出 public/models/foliage_props.bin。
 """
 import math
 import pathlib
@@ -32,7 +32,7 @@ from blender_utils import (
 )
 
 BLEND_PATH = ASSETS_DIR / "foliage_props.blend"
-GLB_PATH = MODELS_DIR / "foliage_props.glb"
+BIN_PATH = MODELS_DIR / "foliage_props.bin"
 
 
 def make_organic_loft(name, rings, segs=8, wobble=0.0, seed=1, cap_top=False, cap_bottom=False, make_uv=False, color="#ffffff"):
@@ -309,7 +309,7 @@ def main():
     build_forest()
     build_details()
 
-    save_and_export(BLEND_PATH, GLB_PATH, export_texcoords=True)
+    save_and_export(BLEND_PATH, BIN_PATH, export_texcoords=True)
 
 
 if __name__ == "__main__":

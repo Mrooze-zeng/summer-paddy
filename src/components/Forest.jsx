@@ -77,7 +77,7 @@ function splitTiles(items) {
 }
 
 export function Forest({ quality = 'high' }) {
-  const pack = useModelPack('models/foliage_props.glb');
+  const pack = useModelPack('models/foliage_props.bin');
   const high = quality === 'high';
   const tiles = useMemo(() => {
     const f = getForest();

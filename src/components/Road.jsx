@@ -86,7 +86,7 @@ export function Road() {
 const POST_MAT = withSnow(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: TOON_GRADIENT }), 0.6);
 function RoadPosts() {
   const posts = LAYOUT.posts;
-  const pack = useModelPack('models/props.glb');
+  const pack = useModelPack('models/props.bin');
   const geo = pack?.road_post;
   const ref = useRef();
   useLayoutEffect(() => {
@@ -138,7 +138,7 @@ const POPLAR_LEAVES = ['#d6d6d6', '#ffffff', '#c4c4c4', '#ececec'];
 
 export function Poplars() {
   const trees = LAYOUT.poplars;
-  const pack = useModelPack('models/foliage_props.glb');
+  const pack = useModelPack('models/foliage_props.bin');
   const trunks = useRef(), canopy = useRef(), branches = useRef();
   const { trunkMat, blobMat, blobCount } = useMemo(() => {
     const bark = barkTexture();

@@ -19,7 +19,7 @@ const _s = new THREE.Vector3(), _p = new THREE.Vector3(), _c = new THREE.Color()
 
 // ---------- 野花：Blender 建模六瓣花冠 + 带叶花茎 ----------
 export function Wildflowers({ count = 2400 }) {
-  const pack = useModelPack('models/foliage_props.glb');
+  const pack = useModelPack('models/foliage_props.bin');
   const heads = useRef(), stems = useRef(), stemMat = useRef();
   const placed = useRef(0);
   const afStem = useMemo(() => new THREE.Color('#669b74'), []);
@@ -83,7 +83,7 @@ export function Wildflowers({ count = 2400 }) {
 
 // ---------- 浮萍：Blender 三叶簇浮在水面（随季节变色，冬天冰封隐藏）----------
 export function Duckweed({ count = 4500 }) {
-  const pack = useModelPack('models/foliage_props.glb');
+  const pack = useModelPack('models/foliage_props.bin');
   const ref = useRef(), mat = useRef();
   useLayoutEffect(() => {
     if (!pack || !ref.current) return;
@@ -233,7 +233,7 @@ export function Pollen({ count = 1200, box = 36 }) {
 // ---------- 靠在大树下的旧自行车（Blender 建模：车架辐条车筐与铃铛）----------
 const BIKE_MAT = withSnow(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: TOON_GRADIENT }), 0.5);
 export function Bicycle() {
-  const pack = useModelPack('models/props.glb');
+  const pack = useModelPack('models/props.bin');
   const { x, z } = LAYOUT.bigTree;
   const bx = x + 1.6, bz = z + 1.1;
   if (!pack) return null;

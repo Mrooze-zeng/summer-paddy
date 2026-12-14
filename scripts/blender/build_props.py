@@ -2,7 +2,7 @@
 Blender 5.x 乡村静态道具建模脚本：
 生成田边小屋（hut_body / hut_roof / hut_windows）、稻草人（scarecrow）、
 老式自行车（bicycle）、木质电线杆（power_pole）、路边里程桩（road_post），
-写入线性顶点色 COLOR_0，保存 assets/props.blend 并导出 public/models/props.glb。
+写入线性顶点色 COLOR_0，保存 assets/props.blend 并导出 public/models/props.bin。
 """
 import math
 import pathlib
@@ -28,7 +28,7 @@ from blender_utils import (
 )
 
 BLEND_PATH = ASSETS_DIR / "props.blend"
-GLB_PATH = MODELS_DIR / "props.glb"
+BIN_PATH = MODELS_DIR / "props.bin"
 
 
 def make_box(name, size, center=(0, 0, 0), rot=(0, 0, 0), color="#ffffff", bevel=0.0, flat=False):
@@ -495,7 +495,7 @@ def main():
     build_power_pole()
     build_road_post()
 
-    save_and_export(BLEND_PATH, GLB_PATH, export_texcoords=False)
+    save_and_export(BLEND_PATH, BIN_PATH, export_texcoords=False)
 
 
 if __name__ == "__main__":

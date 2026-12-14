@@ -119,7 +119,7 @@ const STANDING = 3, FLYERS = 2;
 const lerpAngle = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
 
 export function Egrets() {
-  const pack = useModelPack('models/creatures.glb');
+  const pack = useModelPack('models/creatures.bin');
   const refs = useRef([]);
   const spots = useMemo(buildSpots, []);
   const birds = useMemo(() => {

@@ -1,4 +1,4 @@
-"""一键重生成全部 Blender (.blend) 与前端模型 (.glb) 资产。
+"""一键重生成全部 Blender (.blend) 与前端二进制模型 (.bin) 资产。
 
 用法：
   blender -b --python scripts/blender/build_all.py
