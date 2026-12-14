@@ -77,14 +77,14 @@ export function Scene({ season, onRiceCount, quality = 'high', dpr = 1, onDpr })
         intensity={TOD.sunIntensity}
         castShadow
         shadow-mapSize={high ? [2048, 2048] : [1024, 1024]}
-        shadow-camera-left={-16}
-        shadow-camera-right={16}
-        shadow-camera-top={16}
-        shadow-camera-bottom={-16}
+        shadow-camera-left={-22}
+        shadow-camera-right={22}
+        shadow-camera-top={22}
+        shadow-camera-bottom={-22}
         shadow-camera-near={1}
         shadow-camera-far={160}
-        shadow-bias={-0.0005}
-        shadow-normalBias={0.03}
+        shadow-bias={-0.0006}
+        shadow-normalBias={0.02}
         shadow-radius={2}
       />
 
@@ -132,7 +132,7 @@ export function Scene({ season, onRiceCount, quality = 'high', dpr = 1, onDpr })
       {PARAMS.stats && <Stats />}
       {high && !isOff('fx') && <Effects />}
       {!high && !isOff('fx') && <EffectsLite />}
-      {onDpr && <AdaptiveResolution dpr={dpr} onChange={onDpr} min={high ? 0.75 : 0.65} max={high ? Math.min(window.devicePixelRatio || 1, 1.25) : 1} />}
+      {onDpr && <AdaptiveResolution dpr={dpr} onChange={onDpr} min={high ? 0.75 : 0.65} max={1} />}
     </>
   );
 }

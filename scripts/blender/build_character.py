@@ -1,25 +1,23 @@
 """
 Blender 5.x 无头建模脚本：仿照 Summer Afternoon 的制作方式构建夏稻田主角模型、
-22 骨骨架、平滑蒙皮权重、_colorinfo 自定义顶点属性与 idle/run/air/bored 动画，
-并包含春夏秋冬四季服装子网格，保存 .blend 并导出 public/character.glb。
+22 骨骨架、平滑蒙皮权重、_colorinfo 自定义顶点属性与 idle/run/air/bored/stretch 动画，
+并包含春夏秋冬四季服装子网格，保存 assets/character.blend 并导出 public/models/character.glb。
 """
 import math
 import pathlib
+import sys
 import bpy
 import bmesh
 from mathutils import Vector, Euler
 
-PROJECT_DIR = pathlib.Path(r"c:\Users\User1\Downloads\summer-paddy\summer-paddy")
-BLEND_PATH = PROJECT_DIR / "assets" / "character.blend"
-GLB_PATH = PROJECT_DIR / "public" / "character.glb"
-LOG_PATH = pathlib.Path(r"C:\Users\User1\.gemini\antigravity\brain\0b5b3ab7-5f3e-4929-b2a1-e85516b16b14\scratch\blender_build.log")
+HERE = pathlib.Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
 
-BLEND_PATH.parent.mkdir(parents=True, exist_ok=True)
-GLB_PATH.parent.mkdir(parents=True, exist_ok=True)
+from blender_utils import ASSETS_DIR, MODELS_DIR, clear_scene, save_and_export
 
-
-def clear_scene():
-    bpy.ops.wm.read_factory_settings(use_empty=True)
+BLEND_PATH = ASSETS_DIR / "character.blend"
+GLB_PATH = MODELS_DIR / "character.glb"
 
 
 def make_loft_obj(name, rings, segs=24, cap_top=True, cap_bottom=True, subsurf=1):
@@ -931,11 +929,9 @@ def main():
 
     add_actions(arm)
 
-    bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_PATH))
-    bpy.ops.export_scene.gltf(
-        filepath=str(GLB_PATH),
-        export_format="GLB",
-        export_yup=True,
+    save_and_export(
+        BLEND_PATH,
+        GLB_PATH,
         export_apply=False,
         export_texcoords=False,
         export_normals=True,
@@ -945,9 +941,6 @@ def main():
         export_animation_mode="ACTIONS",
         export_frame_step=1,
     )
-
-    msg = f"OK blend={BLEND_PATH.stat().st_size} glb={GLB_PATH.stat().st_size} objs={[o.name for o in bpy.data.objects]}"
-    LOG_PATH.write_text(msg, encoding="utf-8")
 
 
 if __name__ == "__main__":

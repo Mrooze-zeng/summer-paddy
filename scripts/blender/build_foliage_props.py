@@ -10,61 +10,29 @@ Blender 5.x 自然植被与地表细节建模脚本：
 import math
 import pathlib
 import random
+import sys
 import bpy
 import bmesh
 from mathutils import Vector, Euler
 
-PROJECT_DIR = pathlib.Path(r"c:\Users\User1\Downloads\summer-paddy\summer-paddy")
-BLEND_PATH = PROJECT_DIR / "assets" / "foliage_props.blend"
-GLB_PATH = PROJECT_DIR / "public" / "models" / "foliage_props.glb"
-LOG_PATH = pathlib.Path(r"C:\Users\User1\.gemini\antigravity\brain\0b5b3ab7-5f3e-4929-b2a1-e85516b16b14\scratch\foliage_build.log")
+HERE = pathlib.Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
 
-BLEND_PATH.parent.mkdir(parents=True, exist_ok=True)
-GLB_PATH.parent.mkdir(parents=True, exist_ok=True)
+from blender_utils import (
+    ASSETS_DIR,
+    MODELS_DIR,
+    apply_all,
+    clear_scene,
+    hex_lin,
+    join_objects,
+    save_and_export,
+    set_vcolor,
+    smooth,
+)
 
-
-def clear_scene():
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-
-
-def s2lin(c):
-    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
-
-
-def hex_lin(hex_str):
-    h = hex_str.lstrip("#")
-    return (
-        s2lin(int(h[0:2], 16) / 255.0),
-        s2lin(int(h[2:4], 16) / 255.0),
-        s2lin(int(h[4:6], 16) / 255.0),
-        1.0,
-    )
-
-
-def apply_all(obj):
-    bpy.ops.object.select_all(action="DESELECT")
-    obj.select_set(True)
-    bpy.context.view_layer.objects.active = obj
-    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-    return obj
-
-
-def set_vcolor(obj, hex_str):
-    mesh = obj.data
-    col = hex_lin(hex_str)
-    if "Color" not in mesh.color_attributes:
-        mesh.color_attributes.new(name="Color", type="FLOAT_COLOR", domain="CORNER")
-    attr = mesh.color_attributes["Color"]
-    mesh.color_attributes.active_color = attr
-    for d in attr.data:
-        d.color = col
-    return obj
-
-
-def smooth(obj):
-    for p in obj.data.polygons:
-        p.use_smooth = True
-    return obj
+BLEND_PATH = ASSETS_DIR / "foliage_props.blend"
+GLB_PATH = MODELS_DIR / "foliage_props.glb"
 
 
 def make_organic_loft(name, rings, segs=8, wobble=0.0, seed=1, cap_top=False, cap_bottom=False, make_uv=False, color="#ffffff"):
@@ -131,20 +99,6 @@ def make_sculpt_blob(name, center=(0, 0, 0), radius=1.0, scale=(1, 1, 1), subdiv
     apply_all(obj)
     smooth(obj)
     return set_vcolor(obj, color)
-
-
-def join_objects(name, objs):
-    bpy.ops.object.select_all(action="DESELECT")
-    for o in objs:
-        o.select_set(True)
-    bpy.context.view_layer.objects.active = objs[0]
-    if len(objs) > 1:
-        bpy.ops.object.join()
-    merged = bpy.context.active_object
-    merged.name = name
-    merged.data.name = name
-    apply_all(merged)
-    return merged
 
 
 # =====================================================================
@@ -347,18 +301,7 @@ def main():
     build_forest()
     build_details()
 
-    bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_PATH))
-    bpy.ops.export_scene.gltf(
-        filepath=str(GLB_PATH),
-        export_format="GLB",
-        export_yup=True,
-        export_apply=True,
-        export_texcoords=True,
-        export_normals=True,
-        export_attributes=True,
-    )
-    msg = f"OK blend={BLEND_PATH.stat().st_size} glb={GLB_PATH.stat().st_size} objs={[o.name for o in bpy.data.objects]}"
-    LOG_PATH.write_text(msg, encoding="utf-8")
+    save_and_export(BLEND_PATH, GLB_PATH, export_texcoords=True)
 
 
 if __name__ == "__main__":

@@ -47,10 +47,12 @@ const afternoonLUTShader = /* glsl */`
   uniform float uNight;
 
   vec3 lutLinearToSRGB(vec3 v) {
-    return mix(pow(max(v, vec3(0.0)), vec3(0.41666)) * 1.055 - vec3(0.055), v * 12.92, vec3(lessThanEqual(v, vec3(0.0031308))));
+    vec3 safeV = max(v, vec3(1e-6));
+    return mix(pow(safeV, vec3(0.41666)) * 1.055 - vec3(0.055), v * 12.92, vec3(lessThanEqual(v, vec3(0.0031308))));
   }
   vec3 lutSRGBToLinear(vec3 v) {
-    return mix(pow(max(v * 0.9478672986 + vec3(0.0521327014), vec3(0.0)), vec3(2.4)), v * 0.0773993808, vec3(lessThanEqual(v, vec3(0.04045))));
+    vec3 safeV = max(v * 0.9478672986 + vec3(0.0521327014), vec3(1e-6));
+    return mix(pow(safeV, vec3(2.4)), v * 0.0773993808, vec3(lessThanEqual(v, vec3(0.04045))));
   }
   vec3 apply3DLUTTetrahedral(vec3 color, sampler3D lutTex, float lutSize, float lutIntensity) {
     float scale = lutSize - 1.0;
@@ -80,7 +82,13 @@ const afternoonLUTShader = /* glsl */`
     return lutSRGBToLinear(mix(col, result, lutIntensity));
   }
   void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
-    vec3 c = max(inputColor.rgb, vec3(0.0));
+    vec3 raw = inputColor.rgb;
+    vec3 safe = vec3(
+      (raw.r >= 0.0 && raw.r < 1e5) ? raw.r : 0.0,
+      (raw.g >= 0.0 && raw.g < 1e5) ? raw.g : 0.0,
+      (raw.b >= 0.0 && raw.b < 1e5) ? raw.b : 0.0
+    );
+    vec3 c = clamp(safe, 0.0, 1.0);
     float intensity = uLUTLoaded * mix(1.0, 0.45, uNight);
     outputColor = vec4(apply3DLUTTetrahedral(c, tLUT, uLUTSize, intensity), inputColor.a);
   }`;

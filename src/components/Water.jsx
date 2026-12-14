@@ -42,9 +42,10 @@ const fragmentShader = /* glsl */`
     float e = 0.15;
     float a = wave(p);
     vec3 N = normalize(vec3((a - wave(p + vec2(e, 0.0))) * 0.35, 1.0, (a - wave(p + vec2(0.0, e))) * 0.35));
-    vec3 V = normalize(cameraPosition - vWorld);
+    vec3 vDiff = cameraPosition - vWorld;
+    vec3 V = vDiff / max(length(vDiff), 1e-4);
     vec3 R = reflect(-V, N);
-    float fres = pow(1.0 - max(dot(N, V), 0.0), 4.0);
+    float fres = pow(max(1.0 - max(dot(N, V), 0.0), 1e-4), 4.0);
     vec3 sky = mix(uHorizon, uMid, smoothstep(0.0, 0.18, R.y));
     sky = mix(sky, uZenith, smoothstep(0.12, 0.7, R.y));
     vec3 col = mix(uMud, sky * mix(vec3(1.0, 0.95, 0.85), vec3(0.92, 0.98, 1.0), uAfternoon), 0.28 + fres * 0.56);
@@ -53,7 +54,7 @@ const fragmentShader = /* glsl */`
     // 水平海面/水面亮波纹线，呈现 Summer Afternoon 的晴朗水光质感
     float waveGlint = smoothstep(1.10, 1.30, a) * (1.0 - uIce);
     col += vec3(0.95, 0.98, 1.0) * waveGlint * 0.22 * uAfternoon * shade;
-    col += uSun * pow(max(dot(R, uSunDir), 0.0), 220.0) * mix(2.8, 0.32, uAfternoon) * smoothstep(0.8, 1.0, shade);
+    col += uSun * pow(max(dot(R, uSunDir), 1e-4), 220.0) * mix(2.8, 0.32, uAfternoon) * smoothstep(0.8, 1.0, shade);
 
     // 冬天结冰：白蓝色冰面、细裂纹、斑驳的积雪，几乎不反光
     vec2 ip = vWorld.xz;

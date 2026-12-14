@@ -170,9 +170,10 @@ export function Pollen({ count = 1200, box = 36 }) {
           gl_Position = projectionMatrix * mv;
           float dist = -mv.z;
           gl_PointSize = (1.5 + aSeed * 2.5) * uSize * uSizeMul * mix(1.0, 1.3, uDusk) * uPixel * (18.0 / max(dist, 1.0));
-          vec3 vd = normalize(p - cameraPosition);
-          vBack = pow(max(dot(vd, uSunDir), 0.0), 3.0);
-          vBlink = pow(sin(uTime * (1.2 + aSeed) + aSeed * 40.0) * 0.5 + 0.5, 5.0);
+          vec3 vdDiff = p - cameraPosition;
+          vec3 vd = vdDiff / max(length(vdDiff), 1e-4);
+          vBack = pow(max(dot(vd, uSunDir), 1e-4), 3.0);
+          vBlink = pow(max(sin(uTime * (1.2 + aSeed) + aSeed * 40.0) * 0.5 + 0.5, 1e-4), 5.0);
           vSpin = uTime * (1.5 + aSeed * 2.0) + aSeed * 20.0;
           vAlpha = smoothstep(uBox * 0.5, uBox * 0.3, length(p.xz - uCenter.xz)) * smoothstep(0.5, 2.5, dist)
                  * mix(0.55 + 0.45 * sin(uTime * 2.0 + aSeed * 40.0), 1.0, step(0.5, uShape));

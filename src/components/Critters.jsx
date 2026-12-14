@@ -33,7 +33,7 @@ export function Dragonflies({ count = 26 }) {
   }, [count]);
 
   const bodies = useRef(), wings = useRef();
-  const tmp = useMemo(() => ({ m: new THREE.Matrix4(), w: new THREE.Matrix4(), q: new THREE.Quaternion(), e: new THREE.Euler(), s: new THREE.Vector3(), p: new THREE.Vector3(), zero: new THREE.Matrix4().makeScale(0, 0, 0) }), []);
+  const tmp = useMemo(() => ({ m: new THREE.Matrix4(), w: new THREE.Matrix4(), q: new THREE.Quaternion(), e: new THREE.Euler(), s: new THREE.Vector3(), p: new THREE.Vector3(), zero: new THREE.Matrix4().makeTranslation(0, -9999, 0) }), []);
 
   useFrame(({ clock }) => {
     if (!pack || !bodies.current || !wings.current) return;
@@ -95,7 +95,7 @@ export function Butterflies({ count = 16 }) {
   }, [count]);
 
   const ref = useRef();
-  const tmp = useMemo(() => ({ m: new THREE.Matrix4(), w: new THREE.Matrix4(), q: new THREE.Quaternion(), e: new THREE.Euler(), s: new THREE.Vector3(), p: new THREE.Vector3(), zero: new THREE.Matrix4().makeScale(0, 0, 0) }), []);
+  const tmp = useMemo(() => ({ m: new THREE.Matrix4(), w: new THREE.Matrix4(), q: new THREE.Quaternion(), e: new THREE.Euler(), s: new THREE.Vector3(), p: new THREE.Vector3(), zero: new THREE.Matrix4().makeTranslation(0, -9999, 0) }), []);
   useLayoutEffect(() => {
     if (!pack || !ref.current) return;
     const c = new THREE.Color();

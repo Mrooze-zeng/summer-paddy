@@ -1,7 +1,4 @@
 node_modules
 dist
 rewrite_git.py
-assets
-scripts
-assets/*
-scripts/*
+*.blend1

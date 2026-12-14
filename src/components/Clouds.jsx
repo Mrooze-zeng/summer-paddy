@@ -93,20 +93,24 @@ const cloudFragment = /* glsl */`
   varying float vH;
   void main(){
     vec3 N = normalize(vN);
-    vec3 V = normalize(cameraPosition - vWorld);
+    vec3 vDiff = cameraPosition - vWorld;
+    vec3 V = vDiff / max(length(vDiff), 1e-4);
     float ndl = dot(N, uSunDir) * 0.5 + 0.5;               // Summer Afternoon 两阶平涂云影
     float bands = smoothstep(0.38, 0.56, ndl);
     vec3 col = mix(uShade, uLit, bands);
     col = mix(uWarm, col, smoothstep(0.0, 0.32, vH));        // 云底柔和奶油杏色
     float dusk = 1.0 - smoothstep(0.08, 0.28, uSunDir.y);
     col += uWarm * max(-N.y, 0.0) * dusk * 0.85;
-    vec2 toCloud = normalize(vWorld.xz - cameraPosition.xz);
-    float sunward = dot(toCloud, normalize(uSunDir.xz)) * 0.5 + 0.5;
-    col *= mix(1.0, mix(0.6, 1.30, pow(sunward, 1.5)), dusk);
-    float facing = 1.0 - max(dot(N, V), 0.0);
-    float back = pow(max(dot(-V, uSunDir), 0.0), 3.0);
+    vec2 cDiff = vWorld.xz - cameraPosition.xz;
+    vec2 toCloud = cDiff / max(length(cDiff), 1e-4);
+    vec2 sunXZ = uSunDir.xz / max(length(uSunDir.xz), 1e-4);
+    float sunward = clamp(dot(toCloud, sunXZ) * 0.5 + 0.5, 0.0, 1.0);
+    col *= mix(1.0, mix(0.6, 1.30, pow(max(sunward, 1e-4), 1.5)), dusk);
+    float facing = max(1.0 - max(dot(N, V), 0.0), 1e-4);
+    float back = pow(max(dot(-V, uSunDir), 1e-4), 3.0);
     col += uRim * pow(facing, 3.0) * (0.04 + back * 0.18);
-    vec3 dir = normalize(vWorld - cameraPosition);
+    vec3 dirDiff = vWorld - cameraPosition;
+    vec3 dir = dirDiff / max(length(dirDiff), 1e-4);
     vec3 sky = mix(uHorizon, uMid, smoothstep(0.0, 0.18, dir.y));
     col = mix(col, sky, smoothstep(0.22, 0.0, vH) * 0.45);
     col = mix(col, sky, pow(facing, 4.5) * 0.40);
@@ -234,7 +238,8 @@ const deckFragment = /* glsl */`
     vec3 col = mix(uLit, uShade, clamp(smoothstep(0.25, 0.95, dens) * 0.85 + uDark * 0.35, 0.0, 1.0));
     col *= 1.0 - uDark * 0.35 * smoothstep(0.5, 1.0, detail);
     // 远处融进地平线的天色
-    vec3 dir = normalize(vWorld - cameraPosition);
+    vec3 deckDirDiff = vWorld - cameraPosition;
+    vec3 dir = deckDirDiff / max(length(deckDirDiff), 1e-4);
     vec3 sky = mix(uHorizon, uMid, smoothstep(0.0, 0.18, dir.y));
     float dist = length(vWorld.xz - cameraPosition.xz);
     col = mix(col, sky, smoothstep(250.0, 820.0, dist) * 0.75);
@@ -309,9 +314,11 @@ const streakFragment = /* glsl */`
     c = smoothstep(mix(0.52, 0.36, uCover), mix(0.85, 0.66, uCover), c);
     float edge = smoothstep(0.0, 0.25, vUv.x) * smoothstep(1.0, 0.75, vUv.x) * smoothstep(0.0, 0.3, vUv.y) * smoothstep(1.0, 0.7, vUv.y);
     // 颜色随方位变化：朝太阳一侧橙金，背对太阳一侧玫红
-    vec2 toCloud = normalize(vWorld.xz - cameraPosition.xz);
-    float sunward = dot(toCloud, normalize(uSunDir.xz)) * 0.5 + 0.5;
-    vec3 col = mix(uFar, uNear, pow(sunward, 2.0));
+    vec2 cDiff = vWorld.xz - cameraPosition.xz;
+    vec2 toCloud = cDiff / max(length(cDiff), 1e-4);
+    vec2 sunXZ = uSunDir.xz / max(length(uSunDir.xz), 1e-4);
+    float sunward = clamp(dot(toCloud, sunXZ) * 0.5 + 0.5, 0.0, 1.0);
+    vec3 col = mix(uFar, uNear, pow(max(sunward, 1e-4), 2.0));
     col *= 0.75 + 0.35 * c;                          // 厚处更亮
     gl_FragColor = vec4(col, c * edge * uAlpha);
     #include <tonemapping_fragment>

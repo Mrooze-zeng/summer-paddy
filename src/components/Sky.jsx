@@ -28,8 +28,8 @@ const skyFragment = /* glsl */`
     col = mix(col, mix(uHorizon, vec3(0.85, 0.93, 1.0), 0.35), smoothstep(0.06, -0.05, d.y));
     float s = max(dot(d, uSunDir), 0.0);
     float above = smoothstep(-0.02, 0.02, d.y);                     // 地平线以下看不到太阳 / 月亮 / 星星
-    col += uSun * pow(s, 750.0) * 2.4 * above;   // 太阳盘（日间清透不刺眼溢出）
-    col += uSun * pow(s, 22.0) * 0.28;           // 柔和日光晕
+    col += uSun * pow(max(s, 1e-4), 750.0) * 2.4 * above;   // 太阳盘（日间清透不刺眼溢出）
+    col += uSun * pow(max(s, 1e-4), 22.0) * 0.28;           // 柔和日光晕
 
     // ---------- 夜空：星星（随机分布、一闪一闪）----------
     if (uStars > 0.001) {
@@ -51,13 +51,14 @@ const skyFragment = /* glsl */`
     // 月面上淡淡的暗斑
     float spots = sh(floor((d.xz - uMoonDir.xz) * 900.0)) * 0.12;
     col += moonCol * disc * (1.8 - spots) * uNight * above;
-    col += vec3(0.55, 0.65, 0.95) * pow(m, 60.0) * 0.35 * uNight;   // 月晕
+    col += vec3(0.55, 0.65, 0.95) * pow(max(m, 1e-4), 60.0) * 0.35 * uNight;   // 月晕
     // 太阳方向的大片霞光：贴近地平线最浓，沿地平线向两侧铺开
-    vec2 sunXZ = normalize(uSunDir.xz);
-    float azim = dot(normalize(d.xz + 1e-5), sunXZ) * 0.5 + 0.5;
-    col += uGlow * (pow(s, 4.0) + pow(azim, 3.0) * 0.6) * (1.0 - smoothstep(0.0, 0.45, h));
+    vec2 sunXZ = uSunDir.xz / max(length(uSunDir.xz), 1e-4);
+    vec2 dXZ = d.xz / max(length(d.xz), 1e-4);
+    float azim = clamp(dot(dXZ, sunXZ) * 0.5 + 0.5, 0.0, 1.0);
+    col += uGlow * (pow(max(s, 1e-4), 4.0) + pow(max(azim, 1e-4), 3.0) * 0.6) * (1.0 - smoothstep(0.0, 0.45, h));
     // 太阳对面：地平线上方一条粉色带（黄昏时的“维纳斯带”）
-    float anti = pow(1.0 - azim, 2.0);
+    float anti = pow(max(1.0 - azim, 1e-4), 2.0);
     col += uBelt * anti * smoothstep(0.0, 0.05, h) * (1.0 - smoothstep(0.08, 0.28, h));
     gl_FragColor = vec4(col, 1.0);
     #include <tonemapping_fragment>

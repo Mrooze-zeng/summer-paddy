@@ -34,7 +34,7 @@ function loadCharacterAsset() {
   const base = (import.meta.env.BASE_URL || '/').replace(/\/?$/, '/');
 
   const gltfLoader = new GLTFLoader();
-  assetPromise = gltfLoader.loadAsync(`${base}character.glb`).then((gltf) => ({
+  assetPromise = gltfLoader.loadAsync(`${base}models/character.glb`).then((gltf) => ({
     scene: gltf.scene,
     animations: gltf.animations,
     rampTex: getRampTexture(),

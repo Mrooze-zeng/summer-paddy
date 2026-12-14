@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { mulberry, TOD } from '../lib/palette.js';
+import { mulberry, PALETTE, sunDir, TOD } from '../lib/palette.js';
 import { LAYOUT } from '../lib/layout.js';
 import { swaying, TOON_GRADIENT } from '../lib/materials.js';
 import { SU } from '../lib/seasons.js';
@@ -88,8 +88,48 @@ function Scarecrow({ x, y, z, rot, geometry }) {
 }
 
 // ---------- 田边小屋（Blender 建模：墙壁木梁、斜顶烟囱积雪、入夜亮窗）----------
-const HUT_BODY_MAT = withSnow(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: TOON_GRADIENT }), 0.35);
-const ROOF = withSnow(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: TOON_GRADIENT }), 1);
+const HUT_UNIFORMS = {
+  uHutSunDir: { value: sunDir },
+  uHutSunCol: { value: PALETTE.sunLight },
+  uHutSnow: SU.snow,
+  uHutNight: { value: 0 },
+  uHutDirect: { value: 1 },
+};
+
+function withHutCel(snowStrength = 1) {
+  const mat = withSnow(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: TOON_GRADIENT }), snowStrength);
+  mat.shadowSide = THREE.FrontSide;
+  const prevCompile = mat.onBeforeCompile;
+  const prevKey = mat.customProgramCacheKey;
+  mat.onBeforeCompile = (shader, renderer) => {
+    if (prevCompile && prevCompile !== mat.onBeforeCompile) prevCompile.call(mat, shader, renderer);
+    Object.assign(shader.uniforms, HUT_UNIFORMS);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        uniform vec3 uHutSunDir;
+        uniform vec3 uHutSunCol;
+        uniform float uHutSnow;
+        uniform float uHutNight;
+        uniform float uHutDirect;`)
+      .replace('#include <opaque_fragment>', `
+        float _albL = max(dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)), 0.01);
+        float _litL = dot(outgoingLight, vec3(0.299, 0.587, 0.114));
+        float _cast = smoothstep(0.30, 0.62, _litL / _albL);
+        float _ndl = dot(normalize(vWN), normalize(uHutSunDir));
+        float _cel = smoothstep(-0.04, 0.10, _ndl) * _cast;
+        vec3 _shTint = mix(vec3(0.52, 0.50, 0.62), vec3(0.54, 0.58, 0.72), uHutSnow);
+        vec3 _shCol = diffuseColor.rgb * _shTint;
+        vec3 _litCol = diffuseColor.rgb * mix(vec3(1.0), uHutSunCol * 1.18, 0.65) * 1.08;
+        vec3 _dayCol = mix(_shCol * 1.06, mix(_shCol, _litCol, _cel), uHutDirect);
+        outgoingLight = mix(_dayCol, max(outgoingLight, _shCol * 0.42), clamp(uHutNight * 1.2, 0.0, 1.0));
+        #include <opaque_fragment>`);
+  };
+  mat.customProgramCacheKey = () => (prevKey ? prevKey.call(mat) + '_' : '') + 'hutCelV1';
+  return mat;
+}
+
+const HUT_BODY_MAT = withHutCel(0.35);
+const ROOF = withHutCel(1.0);
 const WINDOW = new THREE.MeshBasicMaterial({ color: '#3a4048' });
 const WINDOW_DAY = new THREE.Color('#3a4048'), WINDOW_NIGHT = new THREE.Color('#ffc878').multiplyScalar(2.2);
 function Hut({ x, y, z, rot, propsPack }) {
@@ -154,7 +194,9 @@ export function Props() {
   const foliagePack = useModelPack('models/foliage_props.glb');
   const lamp = useRef();
   useFrame(() => {
-    // 入夜：窗户亮灯，屋前地面上洒一小片暖光
+    // 同步小屋日照/阴天柔和对比与入夜窗灯
+    HUT_UNIFORMS.uHutNight.value = TOD.night;
+    HUT_UNIFORMS.uHutDirect.value = THREE.MathUtils.clamp((TOD.sunIntensity - 0.5) / 2.2, 0.15, 1.0);
     WINDOW.color.copy(WINDOW_DAY).lerp(WINDOW_NIGHT, TOD.night);
     lamp.current.intensity = TOD.night * 7;
     lamp.current.visible = TOD.night > 0.02;

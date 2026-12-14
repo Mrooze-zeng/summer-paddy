@@ -1,8 +1,8 @@
 # 夏日稻田 · Summer Paddy
 
-一个用 **React + @react-three/fiber** 写的风格化田园 3D 小世界：风吹稻浪的水田、田边的柏油路和白杨、鹅卵石小河与芦苇、飞过的白鹭，还有一个可以操控的戴斗笠的小孩。拥有完整的 **24 小时昼夜**（日出、正午、晚霞、星空月夜）、**春 / 夏 / 秋 / 冬** 四季和 **晴 / 多云 / 雨 / 雷雨 / 雾** 五种天气，三者可以任意组合。
+一个基于 **React 19 + @react-three/fiber 9 + Three.js** 构建的风格化田园 3D 开放小世界：风吹稻浪的水田、浅蓝灰柏油公路与白杨、鹅卵石小河与芦苇、受惊飞起的白鹭，以及可操控的四季度换装小孩。场景融合了 **Summer Afternoon** 风格的通透粉彩光影、`ramps.png` 色带采样与四面体 3D LUT 调色，并支持 **24 小时昼夜**、**春 / 夏 / 秋 / 冬四季**与 **晴 / 多云 / 雨 / 雷雨 / 雾五种天气**的任意实时过渡。
 
-所有模型、贴图、音效都由代码程序化生成，**不需要任何外部模型、图片或音频文件**。
+场景地形、水体、天空云层、大批植被与实时环境音效由代码程序化生成，**主角及核心景物、生物网格则通过 `scripts/blender/*.py` 在 Blender 5.x 中建模并导出至 `public/models/*.glb`**，实现兼顾细腻造型与高性能实例化渲染的田园体验。
 
 在线体验：<https://mrooze-zeng.github.io/summer-paddy/>
 
@@ -17,9 +17,24 @@ npm run build      # 打包到 dist/
 npm run preview    # 预览打包结果
 ```
 
-> 国内网络如果 npm 慢，可以先执行 `npm config set registry https://registry.npmmirror.com`。
+> 国内网络如果 npm 较慢，可以先执行 `npm config set registry https://registry.npmmirror.com`。
 
 环境要求：Node.js 18+（CI 使用 Node 22），支持 WebGL 2 的浏览器。
+
+### Blender 资产重生成（可选）
+
+如果修改了 `scripts/blender/` 下的无头建模脚本，可使用 Blender 5.x 重新生成 `assets/*.blend` 与 `public/models/*.glb`：
+
+```bash
+blender -b --python scripts/blender/build_all.py             # 一键重生成全部 .blend 与 .glb
+# 或按需单独生成：
+blender -b --python scripts/blender/build_character.py       # 生成 public/models/character.glb
+blender -b --python scripts/blender/build_props.py           # 生成 public/models/props.glb
+blender -b --python scripts/blender/build_creatures.py       # 生成 public/models/creatures.glb
+blender -b --python scripts/blender/build_foliage_props.py   # 生成 public/models/foliage_props.glb
+```
+
+---
 
 ## 操作
 
@@ -36,137 +51,72 @@ npm run preview    # 预览打包结果
 
 | 按钮 | 作用 |
 | --- | --- |
-| 春 / 夏 / 秋 / 冬 | 切换季节（约 3 秒平滑过渡） |
-| ☀️ 晴 / ⛅ 多云 / 🌧️ 雨 / ⛈️ 雷雨 / 🌫️ 雾 | 切换天气（约 4 秒平滑过渡；冬天的雨、雷雨变成雪、暴雪） |
-| 🎲 自动 | 自动天气：每隔几个游戏小时按季节概率换一次（夏天多雷雨，秋天多雾，冬天多雪） |
+| 春 / 夏 / 秋 / 冬 | 切换季节（平滑过渡，植被、地形积雪/枯荣与人物服饰同步变化） |
+| ☀️ 晴 / ⛅ 多云 / 🌧️ 雨 / ⛈️ 雷雨 / 🌫️ 雾 | 切换天气（平滑过渡；冬天的雨、雷雨自动转为雪、暴雪） |
+| 🎲 自动 | 自动天气：每隔几个游戏小时按季节概率轮换天气（夏多雷雨、秋多雾、冬多雪） |
 | ▶ / ⏸ | 时间流动 / 暂停 |
-| 时钟和拖动条 | 显示当前时刻；拖动可以直接跳到任意时刻 |
-| 1× / 10× / 60× | 时间流速：每真实秒走 1 / 10 / 60 游戏分钟（1× 时一天约 24 分钟） |
-| 画风 经典 / 插画 | 切换画面风格（约 1.5 秒平滑过渡），见下方“画风” |
-| 画质 高 / 低 | 高：后期处理 + 2048 阴影 + 更密的植被；低：适合手机和集显（触屏设备默认低画质） |
-| 🔊 环境音 | 开关实时合成的环境音 |
+| 时钟和拖动条 | 显示当前时刻；拖动可直接跳转到一天中的任意时刻 |
+| 1× / 10× / 60× | 时间流速：每真实秒推进 1 / 10 / 60 游戏分钟（`1×` 时一昼夜约 24 分钟） |
+| 画质 高 / 低 | 高：后期 3D LUT + SMAA + 2048 阴影 + 更高植被密度；低：适合手机/集显（触屏默认低画质） |
+| 🔊 / 🔈 环境音 | 开关 Web Audio 实时合成的环境音与动态脚步声 |
 
 ### 网址参数
 
 | 参数 | 说明 | 示例 |
 | --- | --- | --- |
 | `season` | 初始季节：`spring` / `summer` / `autumn` / `winter` | `?season=winter` |
-| `time` | 初始时刻：0～24 的数字，或 `dawn` / `morning` / `noon` / `afternoon` / `dusk` / `night` / `midnight` | `?time=18.4`、`?time=night` |
+| `time` | 初始时刻：`0～24` 数字，或 `dawn` / `morning` / `noon` / `afternoon` / `dusk` / `night` / `midnight` | `?time=18.4`、`?time=night` |
 | `speed` | 初始时间流速（游戏分钟 / 秒，`0` 为暂停） | `?speed=60` |
 | `weather` | 初始天气：`clear` / `cloudy` / `rain` / `storm` / `fog` / `auto` | `?weather=storm` |
-| `style` | 初始画风：`classic` / `painterly` | `?style=painterly` |
 | `spawn` | 出生位置 `x,z`（米） | `?spawn=-84,40` 公路上，`?spawn=-97,-16` 河边 |
-| `off` | 关闭图层，逗号分隔（排查性能用） | `?off=fx,bloom,meadow,reeds` |
-| `stats` | 显示性能面板 | `?stats` |
+| `off` | 关闭图层，逗号分隔（性能排查用） | `?off=fx,bloom,meadow,reeds` |
+| `stats` | 显示性能面板（帧率、Draw Call、三角形数与动态分辨率） | `?stats` |
 
-`off` 可选值：`fx`（全部后期）、`bloom`（辉光）、`meadow`（草地）、`flowers`（野花）、`reeds`（芦苇）、`pollen`（飘浮粒子）、`rain`（雨丝）、`butterflies`、`dragonflies`、`egrets`、`forest`（山林）。
+`off` 可选值：`fx`（后期）、`bloom`（夜间/黄昏微辉光）、`meadow`（草地）、`flowers`（野花）、`reeds`（芦苇）、`pollen`（飘浮粒子/雪花）、`rain`（雨丝）、`butterflies`、`dragonflies`、`egrets`、`forest`（山林）。
 
-参数可以组合，例如 `?season=autumn&time=dusk&weather=cloudy&spawn=-84,40`。
+参数支持自由组合，例如：`?season=autumn&time=dusk&weather=cloudy&spawn=-84,40`。
 
 ---
 
-## 场景内容
+## 场景与核心特性
 
-### 稻田与田野
-- 约 5 万丛稻子，阵风吹过时形成一道道发亮的稻浪；角色走过时稻子向两侧分开
-- 田埂分出一块块水田，水面倒映天空、有太阳碎光；在水里走会激起涟漪和水花
-- 田埂像手工垒的：微微弯曲、宽窄高低不一，路口是圆角；埂顶断续露出踩实的土路，草色深浅不一，坡脚一圈湿泥，坡上和水边长着一丛丛小草
-- 田边约 6 万丛草地、野花、浮萍、田埂小草、稻草人、地标大树、树下的旧自行车、电线杆和停在电线上的小鸟、田边小屋
-- 蜻蜓、蝴蝶、阳光里飘浮的花粉
+### 稻田、田埂与四季生态
+- **风吹稻浪**：基于分块与 LOD 的数万丛稻子（高画质约 3.4 万～5 万丛），阵风掠过时叶片按 `aT²` 弯曲并泛出受光亮带，角色走过时周围 1.5 米稻穗向两侧分开。
+- **手工感田埂与小草**：田埂带噪声弯曲与圆角路口，叠加 `DikeTufts` 田埂小草，在冬季会与稻茬、草地同步变为枯黄/橄榄棕并覆雪，避免冬日绿草穿帮。
+- **乡村道具（Blender `props.glb`）**：暖灰褐泥墙（`#ccb4ac`）搭配珊瑚陶土红屋顶（`#e47860`）与砖烟囱的乡村小屋（夜里窗户自动亮起暖灯，冬季屋顶积雪）、稻草人、树下老式自行车、电线杆与公路里程桩。
 
-### 公路、白杨、小河
-- 稻田西侧一条柏油路：沥青颗粒、车轮磨痕、裂缝补丁、白色边线和虚线中线、碎石路肩、红顶里程桩。从身后沿田边经过，再蜿蜒爬上远山，通向太阳落下的方向
-- 路两旁成排的白杨：白色树皮带深色“眼睛”疤痕，窄长树冠随风抖动
-- 公路旁一条小河从山里流出来：顺流移动的波纹、岸边白沫、天空倒影，浅处能看见河底卵石。河道坡度平缓，穿过山区时两岸是逐渐抬升的河谷，而不是陡峭的悬崖
-- 两岸鹅卵石河沿和一丛丛芦苇，芦花在逆光里发亮
-- 可以走上公路，也可以蹚进河里
+### 公路、白杨、小河与山林
+- **浅蓝灰粉彩公路**：沿着稻田西侧延伸上远山的公路（`#9aa6b4` 浅蓝灰路面配白边线与虚线中线），路边竖有红顶里程桩与白杨（`poplar_*`）。
+- **鹅卵石小河**：山谷缓坡间流动的清浅小河，水面折射天空与波纹、卵石滩可涉水行走，冬季两岸结冰仅余河心流动，岸边分布随季节变化的芦苇（`Reeds`）。
+- **分块山林（`foliage_props.glb`）**：远山与近郊的阔叶树、针叶树与灌木按距离分块渲染，夏季呈饱满的祖母绿/蓝绿色系（`#4ba27e` / `#64b68e` / `#347d6c`），春秋显花/金红，冬季落叶或覆雪，近处树干带物理碰撞。
 
-### 山林
-- 山坡上几千棵阔叶树、针叶树和一丛丛灌木：一片片树林中间夹着林间空地，离稻田越远越密，海拔越高针叶树越多
-- 阔叶树随季节变色（春天夹着粉色花树，秋天橙红黄，冬天落叶后只剩灰褐的枝梢），针叶树四季常绿，冬天全部积雪
-- 远处的树和山一样渐渐偏蓝灰（空气透视），树林下的地面也更暗，远看能分出林地和草坡
-- 山脚的树有碰撞，角色走不进树干
+### 生态生物与白鹭（Blender `creatures.glb`）
+- **多段骨架感白鹭**：包含身体、三节颈部、头部、腿与翅膀分段网格，可在浅水田或河岸站立啄食、张望；角色靠近到 7 米内会展翅惊飞并滑翔降落到远处。
+- **空中与电线生物**：每隔数十秒有白鹭从高空飞越；电线上栖息小鸟（`wire_bird_*`），白天有蜻蜓与蝴蝶随季节/天气出没（雨天自动躲藏）。
 
-### 白鹭
-- 水滴形身体、三节顺滑的 S 形脖子、带分叉飞羽和弧度的翅膀，配浅灰蓝描边
-- 三只站在河边浅水或水田里，会缓缓低头啄食、慢慢转头张望；走近到 7 米以内就会展翅飞走（翅膀从收拢逐渐展开），落到远处另一个地点
-- 飞行时下拍快、上抬慢，身体随拍翅起伏，转弯时侧倾，爬升时抬头
-- 每隔 20～45 秒会有一两只从头顶飞过，拍几下翅膀再滑翔一段
+### 主角、骨骼动画与天气情绪 AI
+- **Blender 22 骨人物模型（`character.glb`）**：采用平滑骨骼蒙皮权重与 `_colorinfo` 顶点色带属性，内置 `idle`、`run`、`air`、`bored` 四组完整动画，所有动作之间平滑融合，起跳和落地保持干净的体积与比例。
+- **四季换装**：同一角色随季节切换对应网格与服装配色：
+  - **春**：草帽 + 浅蓝短袖 + 蓝灰短裤 + 凉鞋
+  - **夏**：草帽（紫灰帽带）+ 米白短袖（`#fff3e0`）+ 藕紫短裤（`#9c6482`）+ 凉鞋
+  - **秋**：草帽 + 卡其长袖长裤 + 围巾 + 包头鞋
+  - **冬**：毛线帽 + 红色棉袄 + 深蓝长裤 + 围巾 + 冬靴
+- **闲置动作与天气自主行为**：
+  - 长时间静止后会自然触发 `bored` 闲置张望/伸展动画；
+  - 进入游戏且无手动输入时，**非冬季大雨天**会慌张转弯乱跑并在水田间偶尔急跳、偶尔停步四顾；**冬季下雪/暴雪天**会轻快小跑并开心地一跳一跳。
 
-### 角色
-- 原创的乡下小孩：戴斗笠，脖子上搭毛巾，背着捕虫网，穿夹脚拖鞋
-- 两节式手臂和腿（肘、膝关节），头发刘海、带高光的眼睛、腮红
-- 柔和的明暗渐变 + 暖色补光 + 淡淡的轮廓光；描边用各部件颜色的深色版本，细而柔和；脚下有柔和的接触阴影
-- 所有关节都缓动到目标姿势，起步、停下、起跳、落地自然过渡；走路时肩胯扭转、重心左右转移、小臂慢半拍跟随，转弯时向内侧倾斜，站着时会轻轻摇晃
-- 会眨眼、呼吸、东张西望；斗笠随颠簸滞后晃动，毛巾随步伐摆动，落地时压扁回弹，蹚水时抬膝张臂
-- 脚步声和脚着地的动作同步，随脚下地面变化：草地沙沙、田埂闷闷的土声、柏油路清脆的“嗒”、卵石滩“咔啦”、蹚水“哗”、雪地“咯吱”、冰面硬而亮；跑步更重，跳起落地最重（打开环境音才有）
+### Summer Afternoon 统一画风、光影与后期
+- **晴空、柔云与阴影**：`AFTERNOON` 晴空梯度（`#469ee0 -> #88ccf2 -> #cceafc`），圆润平底两段式粉彩积云（`#fff0cc` / `#b8cde8`），紧贴主角 `±16m` 的 `2048×2048` `PCFSoft` 锐利地面投影与脚底接触阴影。
+- **色带 + 33³ 四面体 3D LUT 调色**：使用共享 `public/ramps.png` 驱动地形、植被、人物的两段卡通明暗与色彩偏移，并在 `Effects.jsx` 中通过 `public/lut-afternoon.bin` 执行四面体 3D LUT 插值与 SMAA 抗锯齿；日间保持无 Bloom 锐利通透，仅黄昏与夜晚火光微亮。
+- **冬季降雪严格跟随天气**：只在冬季“雨（雪）/ 雷雨（暴雪）”天气飘落雪花；冬季“晴 / 多云”仅呈现静态积雪、冰面与呼出的白雾/枯草。
 
-### 天空与光影
-- 渐变天空、太阳光晕、团块状积云（平底、底部透暖色、逆光银边）、高空卷云、在田野上缓缓移动的云影
-- 逆光时稻叶尖、芦花透出暖光
-- 后期处理：柔和辉光、ACES 色调映射、暖色调色（暗部偏暖、高光偏金、轻微褪色）、暗角、细微胶片颗粒、SMAA 抗锯齿
-- 接触阴影直接烘焙进地形顶点色（田埂坡脚、树下），不用屏幕空间 AO
+### 24 小时昼夜、四季与天气组合
 
-### 24 小时昼夜
-
-时间会一直流动（可以暂停、加速或拖动），太阳从稻田后方升起，越过天空，落向远山。画面在一天中的 9 个关键帧之间平滑过渡：
-
-| 时刻 | 画面 |
+| 维度 | 支持选项 |
 | --- | --- |
-| 0:00～4:30 深夜 | 深蓝夜空、满天星星和月亮；月光是冷蓝色的主光，田野泛着幽蓝；小屋窗户亮着暖灯；夏夜萤火虫在稻穗间一明一灭 |
-| 5:30 黎明 | 天边泛起淡紫粉色，星星渐渐隐去 |
-| 6:30 日出 | 粉橙色的天空和云霞，逆光的稻穗泛起金光 |
-| 8:30 清晨 | 清新的晨光，天空从淡金过渡到明亮的蓝 |
-| 12:30 正午 | 太阳最高，光线明亮中性，影子最短 |
-| 16:00 下午 | 偏暖的低角度阳光 |
-| 18:30 傍晚 | 火烧云：云底通红、背光面偏紫，高空霞光云朝太阳一侧橙金、背对一侧玫红，对面地平线浮起粉色带，逆光的稻穗发出橙红色的光 |
-| 19:30 蓝调时刻 | 日落后天空转为紫蓝，萤火虫开始出现 |
-| 20:30 起 夜晚 | 回到星空月夜 |
-
-太阳落山后主光换成月光（同样投射阴影），月亮大致挂在太阳对面。
-
-### 天气
-
-| | 晴 | 多云 | 雨 | 雷雨 | 雾 |
-| --- | --- | --- | --- | --- | --- |
-| 天空 | 正常 | 变灰，阳光减弱 | 灰暗的阴天，看不到太阳和星星 | 更暗更低的乌云 | 灰白的雾，远处的东西全部隐去 |
-| 云 | 零星几朵小而蓬松的高云 | 云朵变多变大、略压低，天顶出现一层薄薄的高层云 | 云被压扁成低矮的雨层云，大片灰色云幕几乎遮满天空 | 云幕更低更厚，远处升起三座带砧状顶的积雨云塔 | 云很少，低处只剩一层若有若无的雾霭云 |
-| 光影 | 清晰的阴影和云影 | 云影更明显 | 光线平淡 | 闪电时整片天空、云和田野被照成冷白色 | 柔和、没有方向感 |
-| 降水 | — | — | 斜斜的雨丝，水田和小河上此起彼伏的涟漪 | 更密的大雨，远处劈下分叉的闪电，随后传来雷声 | — |
-| 地面 | — | — | 地面、公路、植被慢慢被淋湿变深（雨停后约一分钟才变干） | 同左 | — |
-| 风 | 正常 | 稍大 | 大，稻浪和树冠摆得更厉害 | 很大 | 几乎无风 |
-| 生物 | 正常 | 正常 | 蝴蝶、蜻蜓、白鹭、萤火虫都躲起来；花瓣、花粉被雨打落 | 同左 | 正常 |
-
-冬天选“雨”会下大雪，选“雷雨”是暴雪（雪花更密、更大、落得更快）。
-
-### 画风
-
-| | 经典 | 插画 |
-| --- | --- | --- |
-| 明暗 | 清晰的三阶卡通色块 | 柔和的渐变，暗部更亮，像水彩薄涂 |
-| 光照 | 阳光强、阴影清楚 | 天光更强、阳光稍弱，阴影浅而柔；地面反光带暖色 |
-| 笔触 | — | 很细的色块笔触（简化的 Kuwahara 滤镜，约 1 像素，远处稍大）再加轻微锐化：色块平整、轮廓清楚，不会发糊；笔触按屏幕像素计算，自动降分辨率时也不会变粗 |
-| 调色 | 暖色调、轻微提饱和 | 在此基础上整体更暖，暗部偏一点紫，高光偏奶油色，对比略放平，叠一层很淡的纸纹 |
-| 植被 | — | 草地多一半、草更高更蓬、随风起伏更大；颜色更统一，根部阴影更浅，叶片带一点暖色透光 |
-| 造型 | 低多边形树冠、明显的描边 | 树冠和灌木是平滑的圆球；人物描边变细；收起路边里程桩，画面更干净 |
-| 辉光 | 正常 | 稍强一点 |
-
-低画质下插画风格只做调色和纸纹，不做笔触滤镜，手机也跑得动。
-
-### 四季
-
-| | 春 | 夏 | 秋 | 冬 |
-| --- | --- | --- | --- | --- |
-| 稻田 | 刚插的秧苗，矮而稀，水面大片露出 | 茂密的青稻 | 金黄的稻穗沉甸甸地下垂 | 收割后只剩稻茬，水田结冰（可以走在冰上） |
-| 树 | 嫩绿夹着粉色花树 | 浓绿 | 橙、红、黄 | 叶子落光，只剩枝条 |
-| 白杨 | 嫩绿 | 绿 | 一片金黄 | 光秃的枝条 |
-| 草地 / 芦苇 | 清新的绿；芦苇还没抽穗 | 绿；芦花米黄 | 枯黄；芦花最白最蓬 | 枯黄覆雪 |
-| 地面 / 水 | 远山顶留着残雪 | — | — | 地面、山、屋顶、卵石积雪；小河两岸结冰，只有河心在流 |
-| 飘落物 | 花瓣 | 花粉（傍晚到夜里是萤火虫） | 旋转的落叶 | 雪花 |
-| 生物 | 野花开满，蝴蝶 | 蝴蝶、蜻蜓、白鹭 | 红蜻蜓多、蝴蝶少 | 白鹭飞走，没有虫 |
-| 人物 | 浅蓝短袖 | 白背心 | 长袖长裤 | 红色棉袄、毛线帽、围巾 |
-| 天色 | 清新 | — | 偏金 | 光更冷、天更淡 |
-| 环境音 | 清晨鸟鸣很热闹，夜里蛙鸣 | 白天蝉鸣，夜里蛙鸣和蟋蟀 | 夜里蟋蟀 | 更大的风声 |
+| **24 小时昼夜** | 深夜、黎明、日出、清晨、正午、下午、傍晚火烧云、蓝调时刻、月夜萤火虫 |
+| **四季** | 春（新秧花瓣）、夏（青稻蝉鸣）、秋（金黄落叶）、冬（覆雪结冰） |
+| **天气** | 晴、多云、雨（冬为雪）、雷雨（冬为暴雪）、雾，以及按季节概率轮换的自动天气 |
 
 ---
 
@@ -174,146 +124,106 @@ npm run preview    # 预览打包结果
 
 | 依赖 | 用途 |
 | --- | --- |
-| [three](https://threejs.org/) 0.170 | 3D 渲染 |
-| [@react-three/fiber](https://docs.pmnd.rs/react-three-fiber) 9 | 用 React 组件组织 three.js 场景 |
-| [@react-three/postprocessing](https://github.com/pmndrs/react-postprocessing) 3 / postprocessing 6 | 辉光、色调映射、暗角、颗粒、SMAA |
-| React 19 | 界面层 |
-| Vite 5 | 开发服务器与打包 |
+| [three](https://threejs.org/) `0.170.0` | 3D 渲染内核、自定义着色器注入、GLB 资源加载 |
+| [@react-three/fiber](https://docs.pmnd.rs/react-three-fiber) `9.8.2` | 用 React 声明式组件与 `useFrame` 管理 3D 场景 |
+| [@react-three/postprocessing](https://github.com/pmndrs/react-postprocessing) `3.2.2` / `postprocessing` `6.39.6` | 四面体 3D LUT 后处理、ToneMapping、SMAA、夜间微 Bloom |
+| React `19.3.1` | 控制面板与 HUD 界面 |
+| Vite `5.4.21` | 开发服务器与静态构建打包 |
+| Blender `5.x`（可选离线资产管线） | `scripts/blender/*.py` 无头建模、骨骼蒙皮、动画烘焙与 GLB 导出 |
+
+---
 
 ## 目录结构
 
-```
+```text
+assets/
+  character.blend        主角源文件（Blender 5.x，脚本自动管理且不产生 .blend1 备份）
+  props.blend            小屋与田园道具源文件
+  creatures.blend        白鹭与昆虫源文件
+  foliage_props.blend    树木、野花与鹅卵石源文件
+public/
+  lut-afternoon.bin      33×33×33 午后 3D LUT 调色数据
+  ramps.png              100 行调色带纹理（地形、草叶、角色共同采样）
+  models/
+    character.glb        主角 22 骨模型、四季服饰子网格与动作（Blender 导出）
+    props.glb            小屋（body/roof/windows）、稻草人、自行车、电线杆、里程桩
+    creatures.glb        白鹭、电线小鸟、蜻蜓、蝴蝶模型
+    foliage_props.glb    近景树、白杨、远山树/灌木、野花、浮萍、鹅卵石
+scripts/blender/
+  blender_utils.py       共享路径解析、顶点色/法线设置与 GLB 导出工具
+  build_all.py           一键按序构建全部 Blender 资产的入口脚本
+  build_character.py     Blender 无头构建主角网格、骨架、权重与动画
+  build_props.py         Blender 无头构建建筑与田园道具
+  build_creatures.py     Blender 无头构建白鹭与昆虫模型
+  build_foliage_props.py Blender 无头构建树冠、野花、浮萍与鹅卵石
 src/
-  main.jsx               入口：先初始化时间 / 季节 / 天气和共享配色（timeOfDay），再挂载 React
-  App.jsx                <Canvas> + 界面层（加载 / 开场、操作提示、季节 / 画风 / 画质 / 环境音 / 天气 / 时间面板、触屏控件）；持有渲染分辨率 state
-  store.js               每帧变化的共享状态（角色位置速度、输入、涟漪生成函数、脚步声回调）
+  main.jsx               入口：初始化时间 / 季节 / 天气并挂载 React
+  App.jsx                <Canvas> 与 UI 层（开场、HUD、季节/画质/音效/天气/时间栏、触屏控件）
+  store.js               每帧更新的共享状态（位置、速度、输入、涟漪池、脚步声回调）
   styles.css             界面样式
   components/
-    Scene.jsx            雾、灯光、组装所有场景组件；每帧推进时间 / 季节 / 天气 / 画风并同步灯光、雾和风
-    Panel.jsx            <TimePanel> 时钟、拖动条、播放 / 暂停、流速；<WeatherPanel> 天气按钮和自动天气
-    AdaptiveResolution.jsx  按帧率自动调整渲染分辨率
-    dev/Stats.jsx        ?stats 性能面板（帧率、绘制次数、三角形数、分辨率）
-    ── 天空与天气
-    Sky.jsx              <Sky> 渐变天空 + 太阳 + 霞光 + 粉色带 + 月亮 + 星星
-    Clouds.jsx           <Clouds> 积云 / 火烧云 / 积雨云塔；<CloudDeck> 跟随天气的整片云幕；<Cirrus> 卷云 / 霞光云
-    Weather.jsx          <Rain> 雨丝；<Lightning> 闪电
-    ── 地面与植被
-    Terrain.jsx          <Terrain> 地形（顶点色、烘焙接触阴影、季节色调、积雪）；<DikeTufts> 田埂小草
-    FoliageField.jsx     分块渲染的植被：每块按镜头距离切换细节层级、抽稀远处实例（稻子、草地、芦苇共用）
-    Rice.jsx             <Rice> 稻田、<Meadow> 田边草地（各自的细节层级和摆放）
-    Forest.jsx           <Forest> 山上的阔叶树、针叶树、灌木（分块 InstancedMesh，季节变色、积雪、空气透视）
-    Water.jsx            <Water> 水田水面（雨点涟漪、冬天结冰）；<Ripples> 涟漪和水花对象池
-    Road.jsx             <Road> 柏油路面 + 里程桩；<Poplars> 白杨（实例化，季节变色 / 落叶）
-    River.jsx            <RiverWater> 流动的河水（冬天两岸结冰）；<Pebbles> 鹅卵石；<Reeds> 芦苇
-    ── 物件与生物
-    Props.jsx            田边的树（实例化，季节变色 / 开花 / 落叶）、稻草人、小屋（屋顶积雪、夜里窗户亮灯）、电线杆
-    Details.jsx          野花、浮萍、飘浮粒子（花瓣 / 花粉 / 萤火虫 / 落叶 / 雪）、自行车
-    Critters.jsx         <Dragonflies> 蜻蜓、<Butterflies> 蝴蝶、<WireBirds> 电线上的小鸟（都是实例化）
-    Egrets.jsx           <Egrets> 白鹭：站立 / 啄食 / 被惊飞 / 飞越
-    Character.jsx        <Character> 原创角色和四季衣着（OUTFITS），通过 ref 暴露 animate(dt, state)，返回脚着地事件
-    Player.jsx           <Player> 移动 / 跳跃 / 碰撞 / 蹚水 / 冰面行走 / 脚步声，第三人称相机，阴影相机跟随
-    ── 后期
-    Effects.jsx          后期处理：辉光、色调映射、暖色调色、插画风格（笔触、调色、纸纹）、暗角、颗粒、SMAA；<EffectsLite> 低画质的插画调色
+    Scene.jsx            全局光照、雾、风场以及场景组件装配与每帧步进
+    Panel.jsx            <TimePanel> 时钟与流速控制；<WeatherPanel> 天气按钮
+    AdaptiveResolution.jsx  按帧率动态调节渲染分辨率
+    dev/Stats.jsx        ?stats 调试面板
+    Sky.jsx              渐变天空、太阳、霞光、月亮与闪烁星空
+    Clouds.jsx           积云、火烧云、积雨云塔、云幕与高空卷云
+    Weather.jsx          雨丝 / 雪线、闪电
+    Terrain.jsx          地形与顶点烘焙阴影、季节着色器、田埂小草 <DikeTufts>
+    FoliageField.jsx     分块 + LOD + 距离抽稀植被渲染器
+    Rice.jsx             <Rice> 水稻与 <Meadow> 田边草地
+    Forest.jsx           山坡阔叶树、针叶树与灌木实例化渲染
+    Water.jsx            水田水面、结冰效果与 <Ripples> 涟漪水花
+    Road.jsx             浅蓝灰柏油路、里程桩与 <Poplars> 白杨
+    River.jsx            流动河水、冬季冰岸、鹅卵石与芦苇
+    Props.jsx            树木、稻草人、小屋（雪顶与夜灯）、电线杆
+    Details.jsx          野花、浮萍、飘落粒子（花瓣/花粉/萤火虫/落叶/雪）、自行车
+    Critters.jsx         蜻蜓、蝴蝶、电线上的小鸟
+    Egrets.jsx           站立 / 啄食 / 惊飞 / 飞越的白鹭群
+    Character.jsx        加载 models/character.glb、四季换装、_colorinfo 阶调着色器与动作混合器
+    Player.jsx           移动 / 跳跃 / 碰撞 / 涉水 / 冰面行走、雨水雪天自主 AI 与相机跟随
+    Effects.jsx          3D LUT 调色、ToneMapping、夜间微 Bloom 与 SMAA
   lib/
-    params.js            网址参数统一解析（PARAMS、isOff）
-    ── 世界
-    world.js             全局参数（稻田尺寸、水位）、田埂、地形高度 heightAt()、水位 waterLevelAt()、脚下表面 surfaceAt()
-    corridor.js          公路和小河的中心线、路基 / 河床 / 河谷挖填、最近点查询、带状网格生成
-    layout.js            物件摆放数据和碰撞体（树、小屋、电线杆、白杨、里程桩）
-    forest.js            山林的摆放数据（树林密度噪声、树种按海拔分布、林缘灌木、碰撞体）
-    chunks.js            大量实例的分块、细节层级和远处抽稀（buildTiles / updateTiles）
-    ── 时间、季节、天气、画风
-    palette.js           全场景共享配色 PALETTE、时间数值 TOD、主光 / 太阳 / 月亮方向、可复现随机数
-    timeOfDay.js         24 小时关键帧和太阳 / 月亮轨迹；按时刻插值后叠加季节色调、天气和闪电，写入 PALETTE / TOD
-    seasons.js           四季预设，插值后写入共享 uniform SU 和 SEASON
-    weather.js           五种天气预设（含云的参数）、平滑过渡、地面湿度、闪电和雷声事件、自动天气；共享 uniform WU
-    style.js             画风系统：当前画风、平滑过渡的 uniform SY.k、经典 / 插画两套卡通明暗渐变、描边粗细、useStyle() 订阅
-    ── 着色器与材质
-    foliage.js           叶片着色器（风、稻浪、角色推开、逆光透光、季节、画风）和叶丛几何体
-    seasonShader.js      地形季节色调 + 积雪、物体顶面积雪的着色器注入
-    cloudShadow.js       云影 GLSL 函数，注入地形、植被、水面
-    materials.js         toon 材质、角色柔和明暗材质 charToon、描边 outlineFor、树冠摆动材质、共享风场时间
-    ── 其他
-    Input.js             键盘 / 鼠标 / 触屏输入，dispose() 卸载监听
-    Ambience.js          Web Audio 实时合成的环境音（风、雨、雷、蝉、鸟、蟋蟀、蛙）和脚步声
+    models.js            GLB 模型包加载与 Geometry 缓存工具
+    ramps.js             加载共享 ramps.png 色带纹理
+    params.js            解析 URL 查询参数
+    world.js             地形高度 heightAt()、田埂轮廓、水位与地表类型判断
+    corridor.js          Catmull-Rom 公路与河道中心线、河谷挖填与带状网格生成
+    layout.js            小屋、树木、电线杆、白杨与碰撞体布局
+    forest.js            山林密度噪声、海拔树种分布与碰撞体
+    chunks.js            分块剔除、LOD 与远处抽稀（buildTiles / updateTiles）
+    palette.js           全场景共享色彩与太阳 / 月亮方向
+    timeOfDay.js         24 小时关键帧插值与四季/天气色调叠加
+    seasons.js           四季预设 PRESETS、当前季节与共享 uniform（SU）
+    weather.js           五种天气预设与平滑过渡（WU）
+    style.js             午后双色调渐变纹理（TOON_RAMP / CHAR_RAMP）
+    foliage.js           叶片着色器与叶丛几何体
+    seasonShader.js      地形季节着色 / ramps.png 融合与物体顶面积雪着色注入
+    cloudShadow.js       云影 GLSL 函数注入
+    materials.js         卡通材质与树冠摆动材质工具
+    Input.js             键盘、鼠标与触屏虚拟摇杆输入
+    Ambience.js          Web Audio 实时环境音与多地面质感脚步声合成
 ```
 
-## 架构说明
-
-- **静态内容用 JSX**：树、稻草人、小屋、角色、白鹭都是声明式组件，摆放数据来自 `lib/layout.js`。
-- **大量实例用实例化渲染 + 自定义着色器**：稻子、草地、芦苇、卵石、野花、白杨都是一次 draw call。几何体和材质在 `useMemo` 里只创建一次，`useFrame` 里只更新 uniform。
-- **逐帧状态不进 React state**：角色物理、相机这类每帧都变的值放在 `store.js` 的可变对象里，由 `useFrame` 读写，避免每帧重渲染。只有界面状态（是否开始、季节、天气按钮、时钟显示、画质、音效）用 `useState`。
-- **共享 uniform 驱动全局变化**：时间、季节、天气都不重建任何材质。所有着色器直接引用 `lib/palette.js`（`PALETTE` / `TOD`）、`lib/seasons.js`（`SU`）、`lib/weather.js`（`WU`）里同一批 `Color` / 数值对象，每帧按“时刻关键帧 → 季节色调 → 天气 → 闪电”的顺序计算并改写这些对象，整个画面就会一起变化。
-- **地形是一个函数**：`heightAt(x, z)` = 基础地形（田块、田埂、丘陵、远山）+ `corridor.js` 挖填的路基、河床和河谷。地形网格、物件摆放、角色行走、相机都用它，所以改了公路或小河的走向，所有东西会自动跟着变。
-
-## 实现要点
-
-1. **稻浪**：每丛稻子的顶点按叶片高度 `aT²` 加权偏移，再叠加一条沿风向移动的正弦波 `gust`。被压弯的部分会加亮，看起来像一道道光从稻田上扫过。
-2. **角色推开植被**：角色位置作为 uniform 传进叶片着色器，半径 1.5 米以内的叶片向外推开、往下压。
-3. **水田**：地形先把田块压低到水位以下、田埂抬高，水面只是一整块平面，田埂自然从水里露出来。田埂中心线用噪声偏移和弯曲，宽度也随噪声变化，到田埂的距离统一换算成归一化的 `dikeT`（0 = 中线，1 = 边缘），两组方向的距离用平滑 min 合并，路口就是圆角。地形网格在稻田范围内加密到约 0.55 米一格，田埂的圆润截面才能表现出来。
-4. **逆光**：叶片着色器计算视线和太阳方向的夹角，朝着太阳看时叶尖输出大于 1 的亮度，交给辉光处理。黄昏时改为“替换”而不是“叠加”到绿色上，避免橙色加绿色混成黄色。
-5. **四季植被**：同一套叶片几何体，用 `uGrow`（高度）、`uDensity`（按实例随机值隐藏一部分，例如春天秧苗稀疏）、`uDroop`（秋天稻穗下垂）、`uSnow`（叶尖积雪）和季节颜色变化，不重建任何网格。
-6. **落叶**：树冠摆动着色器里乘上 `uLeaf`，季节过渡时树冠缩到 0，同时关闭投影，露出平时藏在树冠里的枝干。
-7. **积雪与结冰**：地形着色器按法线朝上的程度和噪声铺雪，海拔高于雪线的山顶先积雪；水田和河面着色器用 `uIce` 混合出带裂纹和斑驳积雪的冰面。
-8. **公路和小河**：用 Catmull-Rom 曲线描述中心线，每 2 米采样一次；路基 / 水面高度沿线平滑，河水只往下游流。最近点查询用空间网格加速，路面和河面是沿中心线生成的带状网格。
-9. **统一色调**：天空、雾、水面、云共用一套配色；天空从地平线色经过中间色过渡到天顶色，避免两色直接混合出现灰紫。
-10. **昼夜**：太阳按时刻沿弧线运动，月亮大致在太阳对面；太阳落到地平线以下后，主光方向平滑地换成月亮，所以阴影、水面高光、云的银边夜里都来自月光。星星在天空着色器里按方向网格随机生成，带闪烁，只在晴朗的夜里出现。
-11. **天气叠加**：天气不单独做一套配色，而是在当前时刻 × 季节的配色上做变换（变灰、变暗、雾色混合、强度倍数），所以“秋天傍晚的雨”“冬天夜里的雾”都自然成立。云也跟着天气走：每朵积云有一个固定的“出场序号”，天气给出显示比例，序号在比例内的云才淡入，所以由晴转阴时云是一朵朵长出来的；同时整体放大、压扁、下压，再叠一层跟随相机的 fbm 噪声云幕，雷雨时远处的积雨云塔随之升起。
-12. **雨**：雨丝是一组线段，在着色器里沿速度方向拉长、随风倾斜，围绕角色循环；水面着色器按网格随机生成扩散的小圆环作为雨点涟漪；地面湿度跟随降水缓慢变化，雨停后慢慢变干。
-13. **环境音**：全部用 Web Audio 实时合成。风声是棕噪声经两级低通、再叠随机阵风起伏；雨声是粉噪声去掉低频轰鸣和高频嘶嘶，只留中间的“沙沙”，再加偶尔几下轻轻的雨滴声；雷声是棕噪声加低通扫频和长衰减；蝉鸣是几个略微失谐的高音正弦加快速振幅调制；鸟鸣是上扬的正弦短音，蟋蟀是固定音高的三连短音，蛙鸣是带通锯齿波加振幅调制。所有声音最后经过一个低通和压缩器，压住高频和雷声的峰值。各层音量由季节 × 时刻 × 天气决定。
-    脚步声：`<Character>` 在脚着地的瞬间（身体最低点）通知 `<Player>`，`<Player>` 判断脚下的地面（水、冰、公路、雪、卵石滩、田埂、草地），再由 `Ambience.footstep()` 合成：低沉的“咚”加上各种地面的质感层（草叶沙沙、卵石颗粒、雪的细碎咯吱、水花扫频），每一步的音色、音高、音量都随机一点，不会机械重复；中高频为主，手机扬声器也听得清。
-    手机兼容：只在点击里创建 / 恢复音频并播放一段静音解锁；iOS 17+ 把 `audioSession` 设为 `playback`，旧版 iOS 用静音 `<audio>` 循环兜底，所以侧边静音开关打开时也能听到；切到后台自动暂停，回来或触摸屏幕时自动恢复；不使用 `a.connect(b).connect(c)` 链式写法（旧版 Safari 的 `connect` 不返回节点）。
+---
 
 ## 常用调整
 
-| 想改什么 | 在哪里 |
+| 想调整的内容 | 位置 |
 | --- | --- |
-| 四季参数（植被颜色和高度、树冠颜色、积雪、结冰、飘落物、生物数量、天色） | `src/lib/seasons.js` 的 `PRESETS` |
-| 一天中各时刻的配色（天空、云、光、雾、稻田色调、萤火虫、星空） | `src/lib/timeOfDay.js` 的 `NIGHT` / `SUNRISE` / `NOON` / `DUSK` 等关键帧和 `KEYS` 时刻表 |
-| 日出日落时刻、太阳最高高度、月亮轨迹 | `src/lib/timeOfDay.js` 的 `SUNRISE_H`、`SUNSET_H`、`MAX_ELEV`、`moonAt()` |
-| 天气效果强度 | `src/lib/weather.js` 的 `PRESETS`；自动天气的季节概率在 `AUTO_ODDS` |
-| 时间流速档位 | `src/components/Panel.jsx` 的 `SPEEDS` |
-| 人物四季衣着 | `src/components/Character.jsx` 的 `OUTFITS` |
-| 人物基础配色 | `Character.jsx` 顶部的 `C` |
-| 人物 / 白鹭的明暗柔和度、轮廓光、描边粗细 | `src/lib/materials.js` 的 `SOFT_GRADIENT`、`charToon`、`outlineFor` |
-| 人物动作幅度和缓动速度 | `Character.jsx` 的 `animate()`（`k(…)` 里的数字越大跟得越紧） |
-| 公路和小河的走向、宽度 | `src/lib/corridor.js` 的 `ROAD_POINTS`、`RIVER_POINTS`、`ROAD`、`RIVER` |
-| 河谷宽窄、谷坡陡缓、河道最大坡度 | `src/lib/corridor.js` 的 `VALLEY`（`slope` 谷坡起始坡度、`curve` 变陡速度、`maxGrade` 河道纵坡） |
-| 插画风格的笔触、调色、纸纹 | `src/components/Effects.jsx` 的 `painterlyShader` |
-| 插画风格的明暗渐变 | `src/lib/style.js` 的 `TOON_SOFT`、`CHAR_SOFT` |
-| 插画风格的光照、雾 | `src/components/Scene.jsx` 里 `SY.k` 相关的几行 |
-| 山林疏密和范围 | `src/lib/forest.js` 的 `FOREST_PARAMS`（`spacing` 间距、`inner` / `full` 起止范围）和 `forestDensity` |
-| 稻田尺寸、水位 | `src/lib/world.js` 的 `FIELD` |
-| 田埂弯曲程度、宽窄、埂顶起伏 | `src/lib/world.js` 的 `dikeOffset`、`dikeHalfWidth`、`dikeHeight`；颜色在 `src/components/Terrain.jsx` |
-| 风（稻浪大小、抖动） | `src/lib/foliage.js` 顶点着色器里的 `gust`、`flutter`，风向 `uWindDir` |
-| 云的形状和颜色 | `src/components/Clouds.jsx` 的 `buildCloudGeometry`（积云）/ `buildTowerGeometry`（积雨云塔）；颜色在各时刻关键帧里 |
-| 各天气下云的数量、大小、高度、云幕 | `src/lib/weather.js` 的 `PRESETS`：`cloudCount` 显示比例、`cloudScale` 大小、`cloudFlat` 压扁程度、`cloudLower` 下压高度、`tower` 积雨云塔、`deck` / `deckH` 云幕浓度和高度 |
-| 云影浓淡 | 各时刻关键帧里的 `cloudShadow`，以及天气里的 `cs` 倍数 |
-| 调色、辉光 | `src/components/Effects.jsx` 的 `gradeShader` 和 `<Bloom>` |
-| 白鹭数量和飞越间隔 | `src/components/Egrets.jsx` 的 `STANDING`、`FLYERS`、`flyoverTimer` |
-| 环境音 | `src/lib/Ambience.js`：总音量 `MASTER`，各季节比例 `SEASON_MIX`，各层基础音量在 `apply()` 里 |
-| 植被密度 | `src/components/Scene.jsx` 里各组件的 `count` / `step` / `density`（分高低画质两档） |
-| 植被的细节层级、远处抽稀 | `src/components/Rice.jsx` 的 `RICE_LODS`、`MEADOW_LODS`、`keepByDistance`；芦苇在 `src/components/River.jsx` 的 `REED_LODS` |
-| 自动分辨率的范围和帧率阈值 | `src/components/Scene.jsx` 里 `<AdaptiveResolution>` 的 `min` / `max`；阈值在 `src/components/AdaptiveResolution.jsx` |
+| 四季颜色、高度、积雪、结冰、生物密度与天色 | `src/lib/seasons.js` 的 `PRESETS` |
+| 一天各时刻天空、云、主光、雾与太阳轨迹 | `src/lib/timeOfDay.js` 的关键帧与 `sunAt()` / `moonAt()` |
+| 天气效果与自动天气概率 | `src/lib/weather.js` 的 `PRESETS` 与 `AUTO_ODDS` |
+| 主角四季服装配色与可见网格集 | `src/components/Character.jsx` 的 `SEASON_STYLE` |
+| 雨雪天自主跑跳 AI 触发与转弯节奏 | `src/components/Player.jsx`（`heavyRain` / `happySnow` 分支） |
+| 地形 `ramps.png` 融合、沙土路肩与地影对比度 | `src/lib/seasonShader.js` 的 `withSeasonTerrain()` |
+| 树木与山林夏季蓝绿/祖母绿配色 | `src/components/Props.jsx` 与 `src/components/Forest.jsx` 的 `afCanopy` |
+| 公路浅蓝灰路面纹理 | `src/components/Road.jsx` 的 `asphaltTexture()` |
+| 小屋墙面、红瓦屋顶或主角建模重导出 | `scripts/blender/build_props.py`、`build_character.py`、`build_all.py` |
+| 后期 3D LUT 与夜间微辉光强度 | `src/components/Effects.jsx` 的 `AfternoonLUT` 与 `<Bloom>` |
 
-## 画质与性能
-
-- 推荐使用独立显卡或较新的集显；手机和老电脑可以切到“画质 低”（触屏设备默认低画质）。
-- **自动分辨率**：帧率低于 48 时自动降低渲染分辨率（高画质最低 0.75 倍，低画质最低 0.65 倍），稳定在 58 帧以上再升回去（高画质最高 1.5 倍）。
-- **植被分块 + 细节层级**：稻子、草地、芦苇按 24～32 米分块，镜头看不到的块整块跳过；近处叶片多，中远处换成叶片少、更宽的简化模型，远处只画一部分（随机抽样，看起来只是略稀）。
-- **山林**：按 190 米分块剔除；260 米外不画灌木和树干；不投影（阴影只覆盖角色周围几十米）。
-- **实例化**：田边的树、蜻蜓、蝴蝶、山林都合成 InstancedMesh，几十棵树只要几次绘制。
-- **插画后期**只在插画风格下挂载；经典风格不多一次全屏采样。
-- 网址加 `?stats` 显示帧率、每帧绘制次数、三角形数和当前分辨率；控制台里 `__breakdown()` 列出三角形最多的物体。
-- 卡顿时可以用 `?off=` 逐个关闭图层定位，最重的通常是 `fx`（后期）、`meadow`（草地）、`reeds`（芦苇）、`rain`（雨丝）、`forest`（山林）。低画质下山林只画一半。
-- 如果画面偶尔整屏变黑，先试试 `?off=bloom`，确认是不是辉光在这块显卡上出了问题。
-
-## 部署
-
-推送到 `master` 分支后，GitHub Actions（`.github/workflows/main.yml`）会自动构建并发布到 GitHub Pages。
-
-`vite.config.js` 里的 `base: '/summer-paddy/'` 对应仓库名。如果换了仓库名，或者要部署到根路径，记得一起修改。
+---
 
 ## 致谢
 
-氛围灵感来自 Vicente Lucendo 的 [Summer Afternoon](https://summer-afternoon.vlucendo.com/)。本项目的模型、配色、角色和场景均为原创，没有使用原作的任何素材。
+画面气质、色彩阶调（`ramps.png`）、3D LUT 配色与夏日午后氛围参考自 Vicente Lucendo 的 [Summer Afternoon](https://summer-afternoon.vlucendo.com/)。本项目的 React + R3F 世界架构、四季与天气系统、Blender 建模脚本及田园交互逻辑均为自主构建与扩展。

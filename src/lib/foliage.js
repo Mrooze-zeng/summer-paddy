@@ -47,7 +47,7 @@ const vertexShader = /* glsl */`
     float phase = dot(aOffset.xz, uWindDir);
     // 大尺度阵风：一道道浪掠过田野
     float gust = sin(phase * 0.09 - uTime * 1.25) * 0.5 + 0.5;
-    gust = pow(max(gust, 0.0), 3.0) + 0.35 * (sin(phase * 0.23 + aOffset.x * 0.05 - uTime * 0.7) * 0.5 + 0.5);
+    gust = pow(max(gust, 1e-4), 3.0) + 0.35 * (sin(phase * 0.23 + aOffset.x * 0.05 - uTime * 0.7) * 0.5 + 0.5);
     float flutter = sin(uTime * 3.1 + aOffset.x * 1.7 + aOffset.z * 1.3) * 0.06
                   + sin(uTime * 7.3 + aOffset.z * 2.9) * 0.03 * max(uWind - 1.0, 0.0);   // 大风时叶子抖得更碎
     float k = aT * aT;
@@ -64,9 +64,10 @@ const vertexShader = /* glsl */`
     world.y -= push * 0.35;
 
     // 逆光：视线方向越接近太阳方向，叶片越透亮
-    vec3 viewDir = normalize(world - cameraPosition);
+    vec3 viewDiff = world - cameraPosition;
+    vec3 viewDir = viewDiff / max(length(viewDiff), 1e-4);
     // 黄昏时太阳低，逆光范围更宽、过渡更柔和
-    vBack = pow(max(dot(viewDir, uSunDir), 0.0), mix(4.0, 1.8, uGlowMix));
+    vBack = pow(max(dot(viewDir, uSunDir), 1e-4), mix(4.0, 1.8, uGlowMix));
 
     vT = aT; vHue = aParams.z; vGust = gust; vXZ = world.xz; vWorldY = world.y;
     vec4 mvPosition = viewMatrix * vec4(world, 1.0);
@@ -111,7 +112,7 @@ const fragmentShader = /* glsl */`
     // 逆光透光与云影明暗对比（云影下偏冷青）
     float shade = cloudShadow(vXZ, uTime);
     col *= mix(vec3(0.76, 0.90, 0.96), vec3(1.0), shade) * uTint;
-    float tipGlow = pow(vT, 1.6) * vBack * smoothstep(0.75, 1.0, shade);
+    float tipGlow = pow(max(vT, 1e-4), 1.6) * vBack * smoothstep(0.75, 1.0, shade);
     float g = tipGlow * (0.6 + vGust * 0.6) * smoothstep(0.5, 6.0, vDepth);
     col *= 1.0 - clamp(g, 0.0, 1.0) * uGlowMix * 0.7;
     col += uGlow * g;
