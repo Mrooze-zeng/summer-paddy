@@ -153,6 +153,8 @@ function applyKidSeasonStyle(rig, season) {
 
 const expLerp = (dt, rate) => 1 - Math.exp(-dt * rate);
 const crossedPhase = (a, b, target) => (a <= b ? a < target && b >= target : a < target || b >= target);
+
+export const Character = forwardRef(function Character({ season = 'summer', ...props }, ref) {
   const [asset, setAsset] = useState(() => cachedAsset);
   const groupRef = useRef();
 
