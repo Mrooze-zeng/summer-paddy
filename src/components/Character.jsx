@@ -287,13 +287,18 @@ export const Character = forwardRef(function Character({ season = 'summer', ...p
       rig.mixer.update(dt);
 
       let footDown = false;
-      if (moving && s.runW > 0.25 && rig.actions.run) {
+      if (moving && speed > 0.55 && s.runW > 0.35 && rig.actions.run) {
         const dur = rig.actions.run.getClip().duration || 0.75;
         const phase = (rig.actions.run.time % dur) / dur;
-        if ((s.prevRunPhase < 0.25 && phase >= 0.25) || (s.prevRunPhase < 0.75 && phase >= 0.75)) {
+        const p0 = s.prevRunPhase;
+        const crossed = (a, b, target) => (a <= b ? a < target && b >= target : a < target || b >= target);
+        if (crossed(p0, phase, 0.25) || crossed(p0, phase, 0.75)) {
           footDown = true;
         }
         s.prevRunPhase = phase;
+      } else if (rig.actions.run) {
+        const dur = rig.actions.run.getClip().duration || 0.75;
+        s.prevRunPhase = (rig.actions.run.time % dur) / dur;
       }
 
       if (groupRef.current) {

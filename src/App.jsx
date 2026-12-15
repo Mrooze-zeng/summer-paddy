@@ -7,7 +7,7 @@ import { store } from './store.js';
 import { TOD } from './lib/palette.js';
 import { WEATHER } from './lib/weather.js';
 import { TimePanel, WeatherPanel } from './components/Panel.jsx';
-import { SEASON, SEASON_LIST, setSeason as applySeason } from './lib/seasons.js';
+import { SEASON, SEASON_LIST, SU, setSeason as applySeason } from './lib/seasons.js';
 import { preloadModelPacks } from './lib/models.js';
 
 const SUBTITLES = {
@@ -60,6 +60,7 @@ export default function App() {
           overcast: WEATHER.p.overcast,
           riverNear: store.player.riverNear,
           frozen: store.player.frozen,
+          snow: SU.snow.value,
         }),
       500,
     );
@@ -69,8 +70,9 @@ export default function App() {
   const start = () => {
     store.started = true;
     setStarted(true);
-    setSoundOn(ambience.toggle());
-    ambience.playClick();
+    const on = ambience.toggle();
+    setSoundOn(on);
+    if (on) ambience.playClick();
   };
 
   const onToolbarClick = (e) => {

@@ -103,16 +103,16 @@ export function stepWeather(dt) {
   WU.rain.value = p.rain;
   WU.wet.value = WEATHER.wet;
 
-  // 闪电：随机间隔，常常是连闪两下；雷声按距离延迟
+  // 闪电：随机间隔，常常是连闪两下；雷声按距离延迟（冬天暴雪无闪电与雷声）
   WEATHER.flash = Math.max(0, WEATHER.flash - dt * 5);
   WEATHER.bolt.visible = Math.max(0, WEATHER.bolt.visible - dt * 4);
-  if (p.lightning > 0.5) {
+  if (p.lightning > 0.5 && SEASON.current !== 'winter') {
     WEATHER.nextStrike -= dt;
     if (WEATHER.nextStrike <= 0) {
       WEATHER.nextStrike = 5 + Math.random() * 12;
       WEATHER.flash = 1;
       WEATHER.bolt = { seed: Math.random() * 1000, az: Math.random() * Math.PI * 2, visible: 1 };
-      if (Math.random() < 0.6) setTimeout(() => { WEATHER.flash = 0.8; WEATHER.bolt.visible = 0.9; }, 120 + Math.random() * 120);
+      if (Math.random() < 0.6) setTimeout(() => { if (SEASON.current !== 'winter') { WEATHER.flash = 0.8; WEATHER.bolt.visible = 0.9; } }, 120 + Math.random() * 120);
       const delay = 0.6 + Math.random() * 2.8;
       WEATHER.onThunder?.(delay, 1.4 - delay * 0.25);
     }
