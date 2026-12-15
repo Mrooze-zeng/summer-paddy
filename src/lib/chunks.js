@@ -56,7 +56,8 @@ export function updateTiles(data, meshes, camera, keep) {
   const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
   const prev = data._cam;
   if (prev && Math.abs(cx - prev[0]) < 0.4 && Math.abs(cy - prev[1]) < 0.4 && Math.abs(cz - prev[2]) < 0.4) return;
-  data._cam = [cx, cy, cz];
+  if (!prev) data._cam = [cx, cy, cz];
+  else { prev[0] = cx; prev[1] = cy; prev[2] = cz; }
   for (let i = 0; i < data.tiles.length; i++) {
     const t = data.tiles[i], mesh = meshes[i];
     if (!mesh) continue;

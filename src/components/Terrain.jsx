@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { FIELD, heightAt, dikeT, outsideField, fbm, smoothstep, TERRAIN_GRID, terrainSqueeze } from '../lib/world.js';
 import { mulberry } from '../lib/palette.js';
@@ -36,6 +36,11 @@ function buildTerrainGeometry() {
   const outside = new THREE.Color();
   const tmpC = new THREE.Color();
 
+  const aoColliders = LAYOUT.colliders.map((col) => {
+    const r = col.r * 5 + 1.5;
+    return { x: col.x, z: col.z, r, r2: r * r, invR: 1 / r };
+  });
+
   for (let i = 0; i < pos.count; i++) {
     const x = terrainSqueeze(pos.getX(i)), z = terrainSqueeze(pos.getZ(i));
     pos.setXYZ(i, x, heightAt(x, z), z);
@@ -67,9 +72,16 @@ function buildTerrainGeometry() {
     v *= 1 - 0.35 * (1 - out) * (dk > 0 && dk < 0.6 ? Math.sin((dk / 0.6) * Math.PI) : 0);
     // 树林下的地面更暗一些，远看能分出林地和草坡
     if (out > 0.5) v *= 1 - 0.28 * forestDensity(x, z, pos.getY(i)) * smoothstep(5, 12, Math.min(rd - ROAD.half, vd - RIVER.half));
-    for (const c of LAYOUT.colliders) {
-      const d = Math.hypot(x - c.x, z - c.z) / (c.r * 5 + 1.5);
-      if (d < 1) v *= 1 - 0.45 * (1 - d) * (1 - d);
+    for (let k = 0; k < aoColliders.length; k++) {
+      const col = aoColliders[k];
+      const dx = x - col.x;
+      if (dx <= -col.r || dx >= col.r) continue;
+      const dz = z - col.z;
+      if (dz <= -col.r || dz >= col.r) continue;
+      const d2 = dx * dx + dz * dz;
+      if (d2 >= col.r2) continue;
+      const u = 1 - Math.sqrt(d2) * col.invR;
+      v *= 1 - 0.45 * u * u;
     }
     colors[i * 3] = c.r * v; colors[i * 3 + 1] = c.g * v; colors[i * 3 + 2] = c.b * v;
   }
@@ -82,6 +94,10 @@ function buildTerrainGeometry() {
 export function Terrain() {
   const geometry = useMemo(buildTerrainGeometry, []);
   const material = useMemo(() => withSeasonTerrain(new THREE.MeshLambertMaterial({ vertexColors: true })), []);
+  useEffect(() => () => {
+    geometry.dispose();
+    material.dispose();
+  }, [geometry, material]);
   return <mesh geometry={geometry} material={material} receiveShadow />;
 }
 
@@ -143,6 +159,10 @@ export function DikeTufts({ count = 11000 }) {
     g.computeVertexNormals();
     return g;
   }, []);
+  useEffect(() => () => {
+    geometry.dispose();
+    material.dispose();
+  }, [geometry, material]);
 
   useLayoutEffect(() => {
     const rand = mulberry(11);

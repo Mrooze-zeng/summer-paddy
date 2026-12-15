@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { FIELD, heightAt, dikeFactor, dikeDistance, outsideField } from '../lib/world.js';
@@ -7,7 +7,6 @@ import { SU, SEASON } from '../lib/seasons.js';
 import { SY } from '../lib/style.js';
 import { WEATHER } from '../lib/weather.js';
 import { LAYOUT } from '../lib/layout.js';
-import { toon } from '../lib/materials.js';
 import { corridorClearance } from '../lib/corridor.js';
 import { store } from '../store.js';
 import { TOON_GRADIENT } from '../lib/materials.js';
@@ -65,7 +64,7 @@ export function Wildflowers({ count = 2400 }) {
     placed.current = n;
     heads.current.count = stems.current.count = Math.floor(n * SEASON.flowers);
     heads.current.instanceMatrix.needsUpdate = stems.current.instanceMatrix.needsUpdate = true;
-    heads.current.instanceColor.needsUpdate = true;
+    if (heads.current.instanceColor) heads.current.instanceColor.needsUpdate = true;
   }, [count, pack]);
 
   if (!pack) return null;
@@ -101,7 +100,7 @@ export function Duckweed({ count = 4500 }) {
     }
     ref.current.count = n;
     ref.current.instanceMatrix.needsUpdate = true;
-    ref.current.instanceColor.needsUpdate = true;
+    if (ref.current.instanceColor) ref.current.instanceColor.needsUpdate = true;
   }, [count, pack]);
   useFrame(() => {
     if (!ref.current) return;
@@ -206,14 +205,19 @@ export function Pollen({ count = 1200, box = 36 }) {
     });
     return { geometry, material };
   }, [count, box]);
+  useEffect(() => () => {
+    geometry.dispose();
+    material.dispose();
+  }, [geometry, material]);
 
-  const centerY = useRef(heightAt(store.player.pos.x, store.player.pos.z));
+  const centerY = useRef(null);
   useFrame(({ clock, gl }, rawDt) => {
     const dt = Math.min(rawDt, 0.1);
     const p = store.player.pos;
     // 只随脚下地形高度平滑移动，人物跳跃时不带着空中的花粉/花瓣/落叶/雪花/萤火虫一起跳
     const groundY = heightAt(p.x, p.z);
-    centerY.current += (groundY - centerY.current) * Math.min(1, dt * 3);
+    if (centerY.current === null) centerY.current = groundY;
+    else centerY.current += (groundY - centerY.current) * Math.min(1, dt * 3);
     material.uniforms.uTime.value = clock.elapsedTime;
     material.uniforms.uCenter.value.set(p.x, centerY.current, p.z);
     material.uniforms.uPixel.value = gl.getPixelRatio();

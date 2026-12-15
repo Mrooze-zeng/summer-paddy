@@ -11,44 +11,52 @@ import { WEATHER } from '../lib/weather.js';
 import { useModelPack } from '../lib/models.js';
 
 // 白鹭（Blender 雕塑感分段模型）：几只站在河边浅水和水田里，人走近会飞走；另外隔一阵会有一两只从头顶飞过。
+const EGRET_BODY_MAT = charToon('#ffffff', { rim: 0.18, vertexColors: true });
+const EGRET_WING_MAT = charToon('#ffffff', { rim: 0.10, side: THREE.DoubleSide, vertexColors: true });
+const EGRET_LINE_MAT = outlineFor('#c9cfd8', 0.005);
+const UP_Y = new THREE.Vector3(0, 1, 0);
+const _egDir = new THREE.Vector3(), _egSide = new THREE.Vector3(), _egCenter = new THREE.Vector3();
+const _egOff = new THREE.Vector3(), _egFrom = new THREE.Vector3(), _egTo = new THREE.Vector3(), _egAway = new THREE.Vector3();
 
 const Egret = forwardRef(function Egret({ pack }, ref) {
   const root = useRef(), body = useRef(), legs = useRef(), head = useRef();
-  const neck = [useRef(), useRef(), useRef()];
+  const neck0 = useRef(), neck1 = useRef(), neck2 = useRef();
   const wingL = useRef(), wingR = useRef(), tipL = useRef(), tipR = useRef();
-  const bodyMat = charToon('#ffffff', { rim: 0.18, vertexColors: true });
-  const wingMat = charToon('#ffffff', { rim: 0.10, side: THREE.DoubleSide, vertexColors: true });
-  const line = outlineFor('#c9cfd8', 0.005);
 
   useImperativeHandle(ref, () => ({
-    root: root.current,
-    pose({ fly, wing, tip, peck, look, sway }) {
+    get root() { return root.current; },
+    pose(fly, wing, tip, peck, look, sway) {
       const stand = 1 - fly;
       const j0 = stand * (0.35 + peck * 1.1 + sway * 0.06) + fly * -1.0;
       const j1 = stand * (-0.9 + peck * 0.5 - sway * 0.08) + fly * 2.1;
       const j2 = stand * (0.55 + peck * 0.2) + fly * -0.5;
-      neck[0].current.rotation.x = j0;
-      neck[1].current.rotation.x = j1;
-      neck[2].current.rotation.x = j2;
-      neck[0].current.rotation.y = look * stand * 0.6;
-      neck[2].current.rotation.y = look * stand * 0.4;
+      neck0.current.rotation.x = j0;
+      neck1.current.rotation.x = j1;
+      neck2.current.rotation.x = j2;
+      neck0.current.rotation.y = look * stand * 0.6;
+      neck2.current.rotation.y = look * stand * 0.4;
       head.current.rotation.x = -(j0 + j1 + j2) + stand * peck * 0.6;
       body.current.rotation.x = stand * (-0.32 + peck * 0.22) + fly * 0.04;
       legs.current.rotation.x = fly * 1.45;
       legs.current.rotation.z = 0;
-      for (const [w, t, sgn] of [[wingR, tipR, 1], [wingL, tipL, 1]]) {
-        w.current.rotation.set(0, stand * 1.35, stand * -0.25 + fly * wing * sgn);
-        w.current.scale.setScalar(0.55 + 0.45 * fly);
-        t.current.rotation.set(0, stand * 0.4, fly * tip);
-        t.current.scale.setScalar(0.4 + 0.6 * fly);
-      }
+
+      const wy = stand * 1.35, wz = stand * -0.25 + fly * wing, ws = 0.55 + 0.45 * fly;
+      const ty = stand * 0.4, tz = fly * tip, ts = 0.4 + 0.6 * fly;
+      wingR.current.rotation.set(0, wy, wz);
+      wingR.current.scale.setScalar(ws);
+      tipR.current.rotation.set(0, ty, tz);
+      tipR.current.scale.setScalar(ts);
+      wingL.current.rotation.set(0, wy, wz);
+      wingL.current.scale.setScalar(ws);
+      tipL.current.rotation.set(0, ty, tz);
+      tipL.current.scale.setScalar(ts);
     },
-  }));
+  }), []);
 
   const part = (geo, mat, props, outline) => (
     <group {...props}>
       <mesh geometry={geo} material={mat} castShadow />
-      {outline && <mesh geometry={geo} material={line} />}
+      {outline && EGRET_LINE_MAT.visible && <mesh geometry={geo} material={EGRET_LINE_MAT} />}
     </group>
   );
 
@@ -56,35 +64,35 @@ const Egret = forwardRef(function Egret({ pack }, ref) {
     <group ref={root} scale={1.35} rotation-order="YXZ">
       <group position={[0, 0.58, 0]}>
         <group ref={body}>
-          {part(pack.egret_body, bodyMat, {}, true)}
+          {part(pack.egret_body, EGRET_BODY_MAT, {}, true)}
           {/* 脖子三段 + 冠羽与长喙头部 */}
-          <group ref={neck[0]} position={[0, 0.04, 0.16]}>
-            {part(pack.egret_neck_0, bodyMat, {}, true)}
-            <group ref={neck[1]} position={[0, 0.12, 0]}>
-              {part(pack.egret_neck_1, bodyMat, {}, true)}
-              <group ref={neck[2]} position={[0, 0.12, 0]}>
-                {part(pack.egret_neck_2, bodyMat, {}, true)}
+          <group ref={neck0} position={[0, 0.04, 0.16]}>
+            {part(pack.egret_neck_0, EGRET_BODY_MAT, {}, true)}
+            <group ref={neck1} position={[0, 0.12, 0]}>
+              {part(pack.egret_neck_1, EGRET_BODY_MAT, {}, true)}
+              <group ref={neck2} position={[0, 0.12, 0]}>
+                {part(pack.egret_neck_2, EGRET_BODY_MAT, {}, true)}
                 <group ref={head} position={[0, 0.11, 0.01]}>
-                  {part(pack.egret_head, bodyMat, {}, true)}
+                  {part(pack.egret_head, EGRET_BODY_MAT, {}, true)}
                 </group>
               </group>
             </group>
           </group>
           {/* 翅膀：内段 + 外段飞羽 */}
           <group ref={wingR} position={[0.06, 0.035, 0.02]}>
-            {part(pack.egret_wing, wingMat, {})}
-            <group ref={tipR} position={[0.49, -0.048, 0.0]}>{part(pack.egret_tip, wingMat, {})}</group>
+            {part(pack.egret_wing, EGRET_WING_MAT, {})}
+            <group ref={tipR} position={[0.49, -0.048, 0.0]}>{part(pack.egret_tip, EGRET_WING_MAT, {})}</group>
           </group>
           <group scale-x={-1}>
             <group ref={wingL} position={[0.06, 0.035, 0.02]}>
-              {part(pack.egret_wing, wingMat, {})}
-              <group ref={tipL} position={[0.49, -0.048, 0.0]}>{part(pack.egret_tip, wingMat, {})}</group>
+              {part(pack.egret_wing, EGRET_WING_MAT, {})}
+              <group ref={tipL} position={[0.49, -0.048, 0.0]}>{part(pack.egret_tip, EGRET_WING_MAT, {})}</group>
             </group>
           </group>
         </group>
         {/* 细长涉水腿与三趾 */}
         <group ref={legs} position={[0, -0.02, -0.02]}>
-          {part(pack.egret_legs, bodyMat, {})}
+          {part(pack.egret_legs, EGRET_BODY_MAT, {})}
         </group>
       </group>
     </group>
@@ -162,34 +170,39 @@ export function Egrets() {
     flyoverTimer.current -= dt;
     if (present && flyoverTimer.current <= 0) {
       flyoverTimer.current = 20 + Math.random() * 25;
-      const free = birds.filter((b) => b.mode === 'hidden');
-      const n = Math.min(free.length, Math.random() < 0.5 ? 1 : 2);
       const ang = Math.random() < 0.6 ? Math.PI * (Math.random() < 0.5 ? 0 : 1) + (Math.random() - 0.5) * 0.6 : Math.random() * Math.PI * 2;
-      const dir = new THREE.Vector3(Math.sin(ang), 0, Math.cos(ang));
-      const side = new THREE.Vector3(dir.z, 0, -dir.x);
-      const center = player.clone().addScaledVector(side, (Math.random() - 0.5) * 40);
+      _egDir.set(Math.sin(ang), 0, Math.cos(ang));
+      _egSide.set(_egDir.z, 0, -_egDir.x);
+      _egCenter.copy(player).addScaledVector(_egSide, (Math.random() - 0.5) * 40);
       const alt = player.y + 9 + Math.random() * 6;
-      for (let j = 0; j < n; j++) {
-        const off = side.clone().multiplyScalar(j * 3.2).addScaledVector(dir, -j * 2.5);
-        const from = center.clone().addScaledVector(dir, -130).add(off); from.y = alt + j;
-        const to = center.clone().addScaledVector(dir, 130).add(off); to.y = alt + j + 4;
-        startFlight(free[j], from, to, 3, false);
-        free[j].flap = j * 1.3;   // 两只不同步拍翅
+      const want = Math.random() < 0.5 ? 1 : 2;
+      let launched = 0;
+      for (let idx = 0; idx < birds.length && launched < want; idx++) {
+        if (birds[idx].mode !== 'hidden') continue;
+        _egOff.copy(_egSide).multiplyScalar(launched * 3.2).addScaledVector(_egDir, -launched * 2.5);
+        _egFrom.copy(_egCenter).addScaledVector(_egDir, -130).add(_egOff); _egFrom.y = alt + launched;
+        _egTo.copy(_egCenter).addScaledVector(_egDir, 130).add(_egOff); _egTo.y = alt + launched + 4;
+        startFlight(birds[idx], _egFrom, _egTo, 3, false);
+        birds[idx].flap = launched * 1.3;   // 两只不同步拍翅
+        launched++;
       }
     }
 
-    birds.forEach((b, i) => {
+    for (let i = 0; i < birds.length; i++) {
+      const b = birds[i];
       const r = refs.current[i];
-      if (!r || !r.root) return;
-      r.root.visible = present && b.mode !== 'hidden';
-      if (!present || b.mode === 'hidden') return;
+      const rootObj = r?.root;
+      if (!rootObj) continue;
+      rootObj.visible = present && b.mode !== 'hidden';
+      if (!present || b.mode === 'hidden') continue;
       const now = clock.current + i * 3.1;
+      const k3 = 1 - Math.exp(-dt * 3), k4 = 1 - Math.exp(-dt * 4);
 
       if (b.mode === 'stand') {
-        b.fly += (0 - b.fly) * k(3);                 // 慢慢收翅
-        b.flapAmp += (0 - b.flapAmp) * k(4);
-        b.bank += (0 - b.bank) * k(4);
-        b.pitch += (0 - b.pitch) * k(4);
+        b.fly += (0 - b.fly) * k3;                 // 慢慢收翅
+        b.flapAmp += (0 - b.flapAmp) * k4;
+        b.bank += (0 - b.bank) * k4;
+        b.pitch += (0 - b.pitch) * k4;
         // 啄食：一次完整的低头—抬头（正弦曲线，缓入缓出）
         b.peckT -= dt;
         if (b.peckT <= 0) { b.peck = 0.0001; b.peckT = 3.5 + b.rand() * 6; }
@@ -197,17 +210,18 @@ export function Egrets() {
         // 转头：目标随机变化，头慢慢转过去
         b.lookT -= dt;
         if (b.lookT <= 0) { b.look = (b.rand() - 0.5) * 1.3; b.lookT = 1.8 + b.rand() * 3.5; }
-        b.lookCur += (b.look - b.lookCur) * k(2.2);
+        b.lookCur += (b.look - b.lookCur) * (1 - Math.exp(-dt * 2.2));
         // 人走近就飞走
-        if (b.pos.distanceTo(player) < 7) {
-          const away = b.pos.clone().sub(player).setY(0).normalize();
-          away.applyAxisAngle(new THREE.Vector3(0, 1, 0), (b.rand() - 0.5) * 0.8);
-          const to = b.pos.clone().addScaledVector(away, 160);
-          to.y = b.pos.y + 22;
-          startFlight(b, b.pos.clone(), to, 0, true);
+        if (b.pos.distanceToSquared(player) < 49) {
+          _egAway.copy(b.pos).sub(player).setY(0).normalize();
+          _egAway.applyAxisAngle(UP_Y, (b.rand() - 0.5) * 0.8);
+          _egTo.copy(b.pos).addScaledVector(_egAway, 160);
+          _egTo.y = b.pos.y + 22;
+          _egFrom.copy(b.pos);
+          startFlight(b, _egFrom, _egTo, 0, true);
         }
       } else if (b.mode === 'fly') {
-        b.fly += (1 - b.fly) * k(b.takeoff ? 6 : 3);
+        b.fly += (1 - b.fly) * (b.takeoff ? (1 - Math.exp(-dt * 6)) : k3);
         b.t += dt / b.dur;
         const t = Math.min(b.t, 1);
         // 起飞时先用力爬升，再平稳飞远（缓出曲线）
@@ -221,15 +235,15 @@ export function Egrets() {
         if (hd > 1e-5) {
           const target = Math.atan2(dx, dz);
           const before = b.heading;
-          b.heading = lerpAngle(b.heading, target, k(3));
+          b.heading = lerpAngle(b.heading, target, k3);
           const turnRate = Math.atan2(Math.sin(b.heading - before), Math.cos(b.heading - before)) / dt;
-          b.bank += (THREE.MathUtils.clamp(-turnRate * 0.5, -0.5, 0.5) - b.bank) * k(3);
-          b.pitch += (THREE.MathUtils.clamp(-Math.atan2(dy, hd) * 0.7, -0.4, 0.4) - b.pitch) * k(3);
+          b.bank += (THREE.MathUtils.clamp(-turnRate * 0.5, -0.5, 0.5) - b.bank) * k3;
+          b.pitch += (THREE.MathUtils.clamp(-Math.atan2(dy, hd) * 0.7, -0.4, 0.4) - b.pitch) * k3;
         }
         // 拍翅：一阵拍、一阵滑翔，强弱之间平滑过渡；起飞初期拍得又快又用力
         const gliding = !b.takeoff && Math.sin(t * 9.0 + i) > 0.55;
         const starting = b.takeoff && t < 0.25;
-        b.flapAmp += ((gliding ? 0.15 : starting ? 1.15 : 0.9) - b.flapAmp) * k(3);
+        b.flapAmp += ((gliding ? 0.15 : starting ? 1.15 : 0.9) - b.flapAmp) * k3;
         b.flap += dt * (starting ? 11 : gliding ? 3 : 7);
         if (b.t >= 1) {
           if (i < STANDING) {
@@ -256,10 +270,10 @@ export function Egrets() {
       const peck = b.peck > 0 ? Math.sin(Math.PI * b.peck) : 0;
       const sway = Math.sin(now * 0.7);
 
-      r.root.position.set(b.pos.x, b.pos.y + bob + breathe, b.pos.z);
-      r.root.rotation.set(b.pitch, b.heading, b.bank);
-      r.pose({ fly: b.fly, wing, tip, peck, look: b.lookCur, sway });
-    });
+      rootObj.position.set(b.pos.x, b.pos.y + bob + breathe, b.pos.z);
+      rootObj.rotation.set(b.pitch, b.heading, b.bank);
+      r.pose(b.fly, wing, tip, peck, b.lookCur, sway);
+    }
   });
 
   if (!pack) return null;

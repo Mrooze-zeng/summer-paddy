@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { getForest } from '../lib/forest.js';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -45,6 +45,7 @@ export function Player({ sunRef, season }) {
     ctx.fillRect(0, 0, 64, 64);
     return new THREE.CanvasTexture(c);
   }, []);
+  useEffect(() => () => blobTex.dispose(), [blobTex]);
   const camera = useThree((s) => s.camera);
   const tmp = useRef({
     camTarget: new THREE.Vector3(store.player.pos.x * 0.65 - 10, store.player.pos.y + 2.8, store.player.pos.z * 0.65 - 6),
@@ -73,7 +74,11 @@ export function Player({ sunRef, season }) {
     const t = tmp.current;
 
     // ---------- 移动（人工输入优先，无操作时随大雨慌张乱跑 / 下雪开心跳跳） ----------
-    const [ax, ay] = store.started ? input.axis() : [0, 0];
+    let ax = 0, ay = 0;
+    if (store.started) {
+      const axis = input.axis();
+      ax = axis[0]; ay = axis[1];
+    }
     const fx = -Math.sin(input.yaw), fz = -Math.cos(input.yaw);
     const rx = Math.cos(input.yaw), rz = -Math.sin(input.yaw);
     let dx = fx * ay + rx * ax, dz = fz * ay + rz * ax;
@@ -81,7 +86,6 @@ export function Player({ sunRef, season }) {
     const surf = surfaceAt(p.pos.x, p.pos.z);   // 冬天结冰的地方可以直接走在冰面上
     const waterY = surf.water;
     const wading = surf.ground < waterY - 0.02;
-    const ripple = (splash) => store.spawnRipple(p.pos.x, p.pos.z, splash, waterY);
 
     const manualMove = Math.hypot(ax, ay) > 0.01;
     const manualJump = store.started && input.consumeJump();
@@ -164,7 +168,7 @@ export function Player({ sunRef, season }) {
       const snowHop = autoJump && happySnow ? (4.4 + Math.random() * 0.9) : (wading ? 4.6 : 5.6);
       p.vel.y = snowHop;
       p.grounded = false;
-      if (wading) ripple(2);
+      if (wading) store.spawnRipple(p.pos.x, p.pos.z, 2, waterY);
     }
     p.vel.y -= GRAVITY * dt;
     p.pos.addScaledVector(p.vel, dt);
@@ -180,7 +184,7 @@ export function Player({ sunRef, season }) {
 
     const g = surfaceAt(p.pos.x, p.pos.z).ground;
     if (p.pos.y <= g) {
-      if (!p.grounded && g < waterY) ripple(3);
+      if (!p.grounded && g < waterY) store.spawnRipple(p.pos.x, p.pos.z, 3, waterY);
       // 落地声：下落越快越重
       if (!p.grounded && p.vel.y < -2) {
         const s2 = surfaceAt(p.pos.x, p.pos.z);
@@ -201,7 +205,7 @@ export function Player({ sunRef, season }) {
     }
     if (wading && p.grounded && speed > 0.5) {
       t.rippleTimer -= dt;
-      if (t.rippleTimer <= 0) { ripple(speed > 4 ? 1.5 : 0.75); t.rippleTimer = 0.28; }
+      if (t.rippleTimer <= 0) { store.spawnRipple(p.pos.x, p.pos.z, speed > 4 ? 1.5 : 0.75, waterY); t.rippleTimer = 0.28; }
     }
     p.speed = speed;
     p.wading = wading;
@@ -212,8 +216,8 @@ export function Player({ sunRef, season }) {
     hero.current.position.copy(p.pos);
     hero.current.rotation.y = p.facing;
     if (speed <= 0.2) p.turn = 0;
-    const anim = model.current.animate(dt, { speed, airborne: !p.grounded, wading, vy: p.vel.y, turn: p.turn || 0, frantic: heavyRain });
-    if (anim?.footDown) store.footstep(groundKind(p.pos.x, p.pos.z, surf, wading), speed > 5 ? 1.35 : 0.9 + speed * 0.04);
+    const footDown = model.current.animate(dt, speed, !p.grounded, wading, p.vel.y, p.turn || 0, heavyRain);
+    if (footDown) store.footstep(groundKind(p.pos.x, p.pos.z, surf, wading), speed > 5 ? 1.35 : 0.9 + speed * 0.04);
 
     // 脚下的柔和接触阴影：离地越高越淡越小
     const groundY = Math.max(g, waterY);

@@ -28,9 +28,13 @@ export function TimePanel() {
   const [speed, setSpeed] = useState(TOD.speed || SPEEDS[0]);
   const [playing, setPlaying] = useState(TOD.speed > 0);
   useEffect(() => {
-    const id = setInterval(() => setHourState(TOD.hour), 200);
+    if (!playing) return undefined;
+    const id = setInterval(() => {
+      const curMin = Math.floor(TOD.hour * 60);
+      setHourState((prev) => (Math.floor(prev * 60) === curMin ? prev : TOD.hour));
+    }, 200);
     return () => clearInterval(id);
-  }, []);
+  }, [playing]);
   const toggle = () => { TOD.speed = playing ? 0 : speed; setPlaying(!playing); };
   const cycle = () => {
     const next = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length];
@@ -55,9 +59,10 @@ export function WeatherPanel({ season }) {
   const [current, setCurrent] = useState(WEATHER.current);
   const [auto, setAuto] = useState(WEATHER.auto);
   useEffect(() => {
+    if (!auto) return undefined;
     const id = setInterval(() => setCurrent(WEATHER.current), 500);   // 自动天气会在后台换
     return () => clearInterval(id);
-  }, []);
+  }, [auto]);
   const winter = season === 'winter';
   return (
     <div className="row">

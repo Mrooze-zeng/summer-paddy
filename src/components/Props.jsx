@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { mulberry, PALETTE, sunDir, TOD } from '../lib/palette.js';
@@ -156,6 +156,7 @@ function Hut({ x, y, z, rot, propsPack }) {
 
 // ---------- 电线杆（Blender 建模实例化）与下垂电线 ----------
 const POLE_MAT = withSnow(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: TOON_GRADIENT }), 0.55);
+const WIRE_MAT = new THREE.LineBasicMaterial({ color: '#2d2a26' });
 function PowerLine({ poles, geometry }) {
   const poleRef = useRef();
   const wires = useMemo(() => [-0.7, 0.7].map((off) => {
@@ -171,11 +172,9 @@ function PowerLine({ poles, geometry }) {
         ));
       }
     }
-    return new THREE.Line(
-      new THREE.BufferGeometry().setFromPoints(pts),
-      new THREE.LineBasicMaterial({ color: '#2d2a26' }),
-    );
+    return new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), WIRE_MAT);
   }), [poles]);
+  useEffect(() => () => wires.forEach((w) => w.geometry.dispose()), [wires]);
 
   useLayoutEffect(() => {
     const mesh = poleRef.current;

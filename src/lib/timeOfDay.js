@@ -109,10 +109,54 @@ const DUSK = {
 };
 
 // 关键帧（时刻 → 预设），首尾都是深夜，保证 24 点和 0 点无缝衔接
+const PALETTE_KEYS = Object.keys(PALETTE);
+const parsePresetColor = (v) => (Array.isArray(v) ? new THREE.Color(v[0]).multiplyScalar(v[1]) : new THREE.Color(v));
+function compilePreset(raw) {
+  const out = { ...raw };
+  for (let i = 0; i < PALETTE_KEYS.length; i++) {
+    const k = PALETTE_KEYS[i];
+    out[k] = parsePresetColor(raw[k]);
+  }
+  return out;
+}
+
+const C_NIGHT = compilePreset(NIGHT);
+const C_BLUE_HOUR = compilePreset(BLUE_HOUR);
+const C_SUNRISE = compilePreset(SUNRISE);
+const C_MORNING = compilePreset(MORNING);
+const C_NOON = compilePreset(NOON);
+const C_AFTERNOON = compilePreset(AFTERNOON);
+const C_DUSK = compilePreset(DUSK);
+
 const KEYS = [
-  [0, NIGHT], [4.6, NIGHT], [5.4, BLUE_HOUR], [6.3, SUNRISE], [8.5, MORNING],
-  [12.5, NOON], [16, AFTERNOON], [18.4, DUSK], [19.3, BLUE_HOUR], [20.4, NIGHT], [24, NIGHT],
+  [0, C_NIGHT], [4.6, C_NIGHT], [5.4, C_BLUE_HOUR], [6.3, C_SUNRISE], [8.5, C_MORNING],
+  [12.5, C_NOON], [16, C_AFTERNOON], [18.4, C_DUSK], [19.3, C_BLUE_HOUR], [20.4, C_NIGHT], [24, C_NIGHT],
 ];
+
+const AF_DAY_TARGETS = [
+  ['zenith', new THREE.Color('#248fd5')],
+  ['skyMid', new THREE.Color('#84c8f0')],
+  ['horizon', new THREE.Color('#caf0fe')],
+  ['skyGlow', new THREE.Color('#ffe5c4').multiplyScalar(0.05)],
+  ['fog', new THREE.Color('#cce8f8')],
+  ['sunLight', new THREE.Color('#fff5dc')],
+  ['hemiSky', new THREE.Color('#86c0eb')],
+  ['hemiGround', new THREE.Color('#446b64')],
+  ['cloudLit', new THREE.Color('#ffe3be')],
+  ['cloudShade', new THREE.Color('#b4c9e4')],
+  ['cloudWarm', new THREE.Color('#ffd6ac')],
+  ['cloudRim', new THREE.Color('#fff2dc').multiplyScalar(0.85)],
+  ['foliageTint', new THREE.Color('#ebf8f2')],
+  ['foliageSun', new THREE.Color('#fff0c4')],
+  ['foliageGlow', new THREE.Color('#f4eead').multiplyScalar(0.45)],
+  ['waterMud', new THREE.Color('#567da6')],
+];
+
+const SKY_KEYS = ['zenith', 'skyMid', 'horizon'];
+const CLOUD_KEYS = ['cloudLit', 'cloudShade', 'cloudWarm'];
+const STREAK_KEYS = ['streakNear', 'streakFar'];
+const FLASH_LOW_KEYS = ['zenith', 'skyMid', 'horizon', 'fog'];
+const FLASH_HIGH_KEYS = ['cloudLit', 'cloudShade', 'cloudWarm', 'streakNear', 'streakFar'];
 
 // 太阳：6:00 升起，18:45 左右落下，在稻田后方升起、向远山方向落下
 const SUNRISE_H = 6.0, SUNSET_H = 18.75, MAX_ELEV = 0.78;
@@ -128,10 +172,13 @@ function moonAt(sun, out) {
   return out.set(-sun.x * 0.8 + 0.2, Math.max(0.2, -sun.y * 0.5 + 0.1), -sun.z * 0.8 - 0.15).normalize();
 }
 
-const tmpA = new THREE.Color(), tmpB = new THREE.Color(), flashColor = new THREE.Color('#c8d4ff');
-const toColor = (target, v) => (Array.isArray(v) ? target.set(v[0]).multiplyScalar(v[1]) : target.set(v));
+const tmpA = new THREE.Color(), flashColor = new THREE.Color('#c8d4ff');
+const flashLow = flashColor.clone().multiplyScalar(0.9);
+const flashHigh = flashColor.clone().multiplyScalar(1.6);
 const lerp = (a, b, t) => a + (b - a) * t;
-const NUM_KEYS = ['sunIntensity', 'hemiIntensity', 'streakCover', 'streakAlpha', 'bloom', 'fogNear', 'fogFar', 'night', 'firefly'];
+const NUM_KEYS = ['sunIntensity', 'hemiIntensity', 'streakCover', 'streakAlpha', 'fogNear', 'fogFar', 'night', 'firefly'];
+
+let _lastH = -1, _lastSeason = '', _lastWeather = '', _lastWet = -1;
 
 export function applyTimeOfDay(hour) {
   const h = ((hour % 24) + 24) % 24;
@@ -141,11 +188,14 @@ export function applyTimeOfDay(hour) {
   const raw = (h - h0) / (h1 - h0);
   const t = raw * raw * (3 - 2 * raw);   // 关键帧之间缓入缓出
 
-  for (const key of Object.keys(PALETTE)) {
-    toColor(tmpA, a[key]); toColor(tmpB, b[key]);
-    PALETTE[key].copy(tmpA).lerp(tmpB, t);
+  for (let j = 0; j < PALETTE_KEYS.length; j++) {
+    const key = PALETTE_KEYS[j];
+    PALETTE[key].copy(a[key]).lerp(b[key], t);
   }
-  for (const k of NUM_KEYS) TOD[k] = lerp(a[k], b[k], t);
+  for (let j = 0; j < NUM_KEYS.length; j++) {
+    const k = NUM_KEYS[j];
+    TOD[k] = lerp(a[k], b[k], t);
+  }
   TOD.cloudShadow.value = lerp(a.cloudShadow, b.cloudShadow, t);
   TOD.glowMix.value = lerp(a.glowMix, b.glowMix, t);
   TOD.hour = h;
@@ -160,22 +210,10 @@ export function applyTimeOfDay(hour) {
   // ---------- 季节色调（例如冬天的光更冷、天更淡）----------
   const afDay = SY.a.value * (1 - TOD.night) * (1 - TOD.glowMix.value * 0.75);
   if (afDay > 0.001) {
-    PALETTE.zenith.lerp(tmpA.set('#248fd5'), afDay);
-    PALETTE.skyMid.lerp(tmpA.set('#84c8f0'), afDay);
-    PALETTE.horizon.lerp(tmpA.set('#caf0fe'), afDay);
-    PALETTE.skyGlow.lerp(tmpA.set('#ffe5c4').multiplyScalar(0.05), afDay);
-    PALETTE.fog.lerp(tmpA.set('#cce8f8'), afDay);
-    PALETTE.sunLight.lerp(tmpA.set('#fff5dc'), afDay);
-    PALETTE.hemiSky.lerp(tmpA.set('#86c0eb'), afDay);
-    PALETTE.hemiGround.lerp(tmpA.set('#446b64'), afDay);
-    PALETTE.cloudLit.lerp(tmpA.set('#ffe3be'), afDay);
-    PALETTE.cloudShade.lerp(tmpA.set('#b4c9e4'), afDay);
-    PALETTE.cloudWarm.lerp(tmpA.set('#ffd6ac'), afDay);
-    PALETTE.cloudRim.lerp(tmpA.set('#fff2dc').multiplyScalar(0.85), afDay);
-    PALETTE.foliageTint.lerp(tmpA.set('#ebf8f2'), afDay);
-    PALETTE.foliageSun.lerp(tmpA.set('#fff0c4'), afDay);
-    PALETTE.foliageGlow.lerp(tmpA.set('#f4eead').multiplyScalar(0.45), afDay);
-    PALETTE.waterMud.lerp(tmpA.set('#567da6'), afDay);
+    for (let j = 0; j < AF_DAY_TARGETS.length; j++) {
+      const [key, target] = AF_DAY_TARGETS[j];
+      PALETTE[key].lerp(target, afDay);
+    }
     TOD.cloudShadow.value = Math.max(TOD.cloudShadow.value, 0.42 * afDay);
   }
 
@@ -191,12 +229,12 @@ export function applyTimeOfDay(hour) {
   // ---------- 天气：阴天变灰、雨天变暗、雾天变近 ----------
   const w = WEATHER.p;
   const oc = w.overcast;
-  for (const k of ['zenith', 'skyMid', 'horizon']) greyOut(PALETTE[k], oc * 0.85, oc * 0.15 + w.cloudDark * 0.38);
+  for (let j = 0; j < SKY_KEYS.length; j++) greyOut(PALETTE[SKY_KEYS[j]], oc * 0.85, oc * 0.15 + w.cloudDark * 0.38);
   greyOut(PALETTE.fog, w.fogMix * 0.8, w.cloudDark * 0.3);
   if (w.fogMix > 0.5) PALETTE.fog.lerp(tmpA.setRGB(0.82, 0.84, 0.86).multiplyScalar(0.3 + 0.7 * (1 - TOD.night)), (w.fogMix - 0.5) * 1.4);
-  for (const k of ['cloudLit', 'cloudShade', 'cloudWarm']) greyOut(PALETTE[k], oc * 0.8, w.cloudDark * 0.55);
+  for (let j = 0; j < CLOUD_KEYS.length; j++) greyOut(PALETTE[CLOUD_KEYS[j]], oc * 0.8, w.cloudDark * 0.55);
   greyOut(PALETTE.cloudRim, oc, w.cloudDark * 0.8);
-  for (const k of ['streakNear', 'streakFar']) greyOut(PALETTE[k], oc, w.cloudDark * 0.5);
+  for (let j = 0; j < STREAK_KEYS.length; j++) greyOut(PALETTE[STREAK_KEYS[j]], oc, w.cloudDark * 0.5);
   PALETTE.sun.multiplyScalar(1 - oc * 0.95);
   PALETTE.skyGlow.multiplyScalar(1 - oc * 0.85);
   PALETTE.belt.multiplyScalar(1 - oc);
@@ -220,20 +258,35 @@ export function applyTimeOfDay(hour) {
   // ---------- 闪电：一瞬间把天空、云、田野照成冷白色 ----------
   const f = WEATHER.flash;
   if (f > 0) {
-    for (const k of ['zenith', 'skyMid', 'horizon', 'fog', 'cloudLit', 'cloudShade', 'cloudWarm', 'streakNear', 'streakFar']) {
-      PALETTE[k].lerp(tmpA.copy(flashColor).multiplyScalar(k.startsWith('cloud') || k.startsWith('streak') ? 1.6 : 0.9), f * 0.7);
-    }
+    for (let j = 0; j < FLASH_LOW_KEYS.length; j++) PALETTE[FLASH_LOW_KEYS[j]].lerp(flashLow, f * 0.7);
+    for (let j = 0; j < FLASH_HIGH_KEYS.length; j++) PALETTE[FLASH_HIGH_KEYS[j]].lerp(flashHigh, f * 0.7);
     PALETTE.hemiSky.lerp(flashColor, f);
     TOD.hemiIntensity += f * 2.2;
   }
+
+  _lastH = h;
+  _lastSeason = SEASON.current;
+  _lastWeather = WEATHER.current;
+  _lastWet = WEATHER.wet;
 }
 
-// 每帧推进：时间流动、季节过渡、天气过渡
+// 每帧推进：时间流动、季节过渡、天气过渡（静止且无过渡/闪电时跳过重算）
 export function stepTimeOfDay(dt) {
+  const prevFlash = WEATHER.flash;
   stepSeason(dt);
   stepWeather(dt);
   if (TOD.speed > 0) TOD.hour = (TOD.hour + (dt * TOD.speed) / 60) % 24;   // speed = 每真实秒走多少游戏分钟
-  applyTimeOfDay(TOD.hour);
+  const staticState =
+    TOD.speed === 0 &&
+    SEASON.k >= 1 &&
+    WEATHER.k >= 1 &&
+    WEATHER.flash === 0 &&
+    prevFlash === 0 &&
+    TOD.hour === _lastH &&
+    SEASON.current === _lastSeason &&
+    WEATHER.current === _lastWeather &&
+    Math.abs(WEATHER.wet - _lastWet) < 1e-5;
+  if (!staticState) applyTimeOfDay(TOD.hour);
 }
 
 export function setHour(h) { TOD.hour = ((h % 24) + 24) % 24; applyTimeOfDay(TOD.hour); }

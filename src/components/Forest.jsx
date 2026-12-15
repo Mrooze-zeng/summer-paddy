@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { SY } from '../lib/style.js';
@@ -58,7 +58,10 @@ function fill(mesh, items, { colorize = true } = {}) {
 
 function Instances({ geometry, material, items, colorize = true, meshRef }) {
   const ref = useRef();
-  useLayoutEffect(() => { if (meshRef) meshRef(ref.current); });
+  useLayoutEffect(() => {
+    if (meshRef) meshRef(ref.current);
+    return () => { if (meshRef) meshRef(null); };
+  }, [meshRef]);
   useLayoutEffect(() => { if (ref.current && items.length && geometry) fill(ref.current, items, { colorize }); }, [items, colorize, geometry]);
   if (!items.length || !geometry) return null;
   return <instancedMesh ref={ref} args={[geometry, material, items.length]} receiveShadow />;
@@ -110,6 +113,13 @@ export function Forest({ quality = 'high' }) {
     };
   }, []);
 
+  useEffect(() => () => {
+    mats.bark.dispose();
+    mats.conifer.dispose();
+    mats.shrub.dispose();
+    mats.canopy.forEach((m) => m.dispose());
+  }, [mats]);
+
   // 每帧同步季节颜色（贴近 Summer Afternoon 翠青绿林色调）
   const tmp = useMemo(() => new THREE.Color(), []);
   const afCanopy = useMemo(() => ['#4ba27e', '#64b68e', '#347d6c'].map((hex) => new THREE.Color(hex)), []);
@@ -118,12 +128,20 @@ export function Forest({ quality = 'high' }) {
   const details = useRef({});
   const lastCam = useRef({ x: 1e9, z: 1e9 });
   const canopies = useRef([]);
+  useLayoutEffect(() => {
+    canopies.current.length = 0;
+    details.current = {};
+    lastCam.current.x = 1e9;
+    lastCam.current.z = 1e9;
+  }, [tiles]);
+
   useFrame(({ camera }) => {
     const af = SY.a.value * SU.greenShift.value;
-    mats.canopy.forEach((m, i) => {
+    for (let i = 0; i < 3; i++) {
+      const m = mats.canopy[i];
       m.color.copy(SU.canopy[i]).multiplyScalar(0.88);
       if (af > 0.001) m.color.lerp(afCanopy[i], af * 0.9);
-    });
+    }
     mats.shrub.color.copy(SU.meadow.uMid.value).lerp(tmp.copy(SU.canopy[0]), 0.35).multiplyScalar(0.72);
     if (af > 0.001) mats.shrub.color.lerp(afShrub, af * 0.85);
     const leafy = SU.leaf.value > 0.02;

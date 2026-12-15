@@ -44,7 +44,6 @@ export default function App() {
   const changeSeason = (key) => { applySeason(key); setSeasonState(key); ambience.setSeason(key); };
   const [riceCount, setRiceCount] = useState(0);
   // 画质：高 = 后期处理 + 高分辨率阴影 + 更多植被；低 = 适合手机 / 集显
-  const [dpr, setDpr] = useState(1);   // 渲染分辨率倍数：由 <AdaptiveResolution> 按帧率自动调整
   const [quality, setQuality] = useState(() => (matchMedia('(pointer: coarse)').matches ? 'low' : 'high'));
   const ambience = useMemo(() => { const a = new Ambience(); a.season = SEASON.current; return a; }, []);
   // 环境音跟随时刻、天气变化；打雷时播放雷声
@@ -64,7 +63,12 @@ export default function App() {
         }),
       500,
     );
-    return () => { clearInterval(id); WEATHER.onThunder = null; };
+    return () => {
+      clearInterval(id);
+      WEATHER.onThunder = null;
+      store.footstep = () => {};
+      ambience.dispose?.();
+    };
   }, [ambience]);
 
   const start = () => {
@@ -84,12 +88,12 @@ export default function App() {
       <Canvas
         id="scene"
         shadows
-        dpr={dpr}
+        dpr={1}
         gl={{ antialias: false, powerPreference: 'high-performance', toneMapping: THREE.NoToneMapping }}
         camera={{ fov: 48, near: 0.25, far: 2000, position: [store.player.pos.x + 42, store.player.pos.y + 26.8, store.player.pos.z + 31] }}
       >
-        <Scene season={season} onRiceCount={setRiceCount} quality={quality} dpr={dpr} onDpr={setDpr} />
-        <ReadySignal onReady={() => setReady(true)} />
+        <Scene season={season} onRiceCount={setRiceCount} quality={quality} />
+        {!ready && <ReadySignal onReady={() => setReady(true)} />}
       </Canvas>
 
       <div id="intro" className={(started ? 'hide' : '') + (ready ? '' : ' loading')}>
@@ -110,7 +114,7 @@ export default function App() {
           {SEASON_LIST.map((s) => (
             <button key={s.key} className={season === s.key ? 'active' : ''} onClick={() => changeSeason(s.key)}>{s.label}</button>
           ))}
-          <button onClick={() => { setQuality(quality === 'high' ? 'low' : 'high'); setDpr(1); }}>画质 {quality === 'high' ? '高' : '低'}</button>
+          <button onClick={() => setQuality(quality === 'high' ? 'low' : 'high')}>画质 {quality === 'high' ? '高' : '低'}</button>
           <button onClick={() => setSoundOn(ambience.toggle())}>{soundOn ? '🔊' : '🔈'} 环境音</button>
         </div>
         <WeatherPanel season={season} />

@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
-import * as THREE from 'three';
+import { useEffect, useRef } from 'react';
 import { Forest } from './Forest.jsx';
 import { useFrame, useThree } from '@react-three/fiber';
 import { PALETTE, TOD } from '../lib/palette.js';
@@ -31,12 +30,24 @@ preloadModelPacks();
 
 // 调试：URL 加 ?off=fx,bloom,pollen,butterflies,meadow,flowers,dragonflies 可以关闭对应图层（排查性能时用）
 
-export function Scene({ season, onRiceCount, quality = 'high', dpr = 1, onDpr }) {
+const SHADOW_HIGH = [2048, 2048];
+const SHADOW_LOW = [1024, 1024];
+
+export function Scene({ season, onRiceCount, quality = 'high' }) {
   const gl = useThree((s) => s.gl);
   const sun = useRef();
   const hemi = useRef();
   const scene = useThree((s) => s.scene);
   const high = quality === 'high';
+
+  // 画质切换时销毁旧阴影贴图，让 Three.js 按新 mapSize 重新分配 RenderTarget
+  useEffect(() => {
+    const s = sun.current?.shadow;
+    if (s?.map) {
+      s.map.dispose();
+      s.map = null;
+    }
+  }, [high]);
 
   // 输入绑定在画布上
   useEffect(() => {
@@ -54,7 +65,6 @@ export function Scene({ season, onRiceCount, quality = 'high', dpr = 1, onDpr })
     // 午后风格：拉大阳光与冷色天光比（冷青阴影 + 暖奶油受光），呈现清透立体质感
     sun.current.color.copy(PALETTE.sunLight);
     sun.current.intensity = TOD.sunIntensity * 0.92;
-    sun.current.shadow.radius = 1.0;
     hemi.current.color.copy(PALETTE.hemiSky);
     hemi.current.groundColor.copy(PALETTE.hemiGround);
     hemi.current.intensity = TOD.hemiIntensity * 0.78;
@@ -76,7 +86,7 @@ export function Scene({ season, onRiceCount, quality = 'high', dpr = 1, onDpr })
         color={PALETTE.sunLight}
         intensity={TOD.sunIntensity}
         castShadow
-        shadow-mapSize={high ? [2048, 2048] : [1024, 1024]}
+        shadow-mapSize={high ? SHADOW_HIGH : SHADOW_LOW}
         shadow-camera-left={-22}
         shadow-camera-right={22}
         shadow-camera-top={22}
@@ -85,7 +95,7 @@ export function Scene({ season, onRiceCount, quality = 'high', dpr = 1, onDpr })
         shadow-camera-far={160}
         shadow-bias={-0.0006}
         shadow-normalBias={0.02}
-        shadow-radius={2}
+        shadow-radius={1}
       />
 
       {/* 天空与远景 */}
@@ -132,7 +142,7 @@ export function Scene({ season, onRiceCount, quality = 'high', dpr = 1, onDpr })
       {PARAMS.stats && <Stats />}
       {high && !isOff('fx') && <Effects />}
       {!high && !isOff('fx') && <EffectsLite />}
-      {onDpr && <AdaptiveResolution dpr={dpr} onChange={onDpr} min={high ? 0.75 : 0.65} max={1} />}
+      <AdaptiveResolution resetKey={quality} min={high ? 0.75 : 0.65} max={1} />
     </>
   );
 }

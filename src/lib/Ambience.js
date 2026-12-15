@@ -163,6 +163,10 @@ export class Ambience {
     this.stepOffsets = [];
     this.decoded = false;
     this.pendingClick = false;
+    this.timers = new Set();
+    this.listenerAc = null;
+    this.silentUrl = null;
+    this.disposed = false;
   }
 
   get running() {
@@ -194,7 +198,8 @@ export class Ambience {
     if (!navigator.audioSession && /iP(hone|ad|od)|Macintosh/.test(navigator.userAgent) && 'ontouchend' in document) {
       if (!this.silentEl) {
         const a = (this.silentEl = document.createElement('audio'));
-        a.src = silentWavUrl();
+        this.silentUrl = silentWavUrl();
+        a.src = this.silentUrl;
         a.loop = true;
         a.setAttribute('playsinline', '');
         a.setAttribute('x-webkit-airplay', 'deny');
@@ -436,23 +441,31 @@ export class Ambience {
 
     // ---------- 7. 后台切出暂停 / 返回恢复 ----------
     const wake = () => {
-      if (this.on && ctx.state !== 'running') this.unlock();
+      if (this.on && !this.disposed && ctx.state !== 'running') this.unlock();
     };
+    this.listenerAc = new AbortController();
+    const sig = this.listenerAc.signal;
     document.addEventListener('visibilitychange', () => {
+      if (this.disposed) return;
       if (document.hidden) {
         if (ctx.state === 'running') safe(ctx.suspend());
         this.silentEl?.pause();
       } else wake();
-    });
-    window.addEventListener('pageshow', wake);
-    ['touchend', 'pointerup', 'keydown'].forEach((e) => window.addEventListener(e, wake, { passive: true }));
+    }, { signal: sig });
+    window.addEventListener('pageshow', wake, { signal: sig });
+    ['touchend', 'pointerup', 'keydown'].forEach((e) => window.addEventListener(e, wake, { passive: true, signal: sig }));
     ctx.onstatechange = () => {
-      if (ctx.state === 'interrupted' && this.on && !document.hidden) setTimeout(wake, 500);
+      if (!this.disposed && ctx.state === 'interrupted' && this.on && !document.hidden) this.later(wake, 500);
     };
   }
 
   later(fn, ms) {
-    setTimeout(fn, ms);
+    if (this.disposed) return;
+    const id = setTimeout(() => {
+      this.timers.delete(id);
+      if (!this.disposed) fn();
+    }, ms);
+    this.timers.add(id);
   }
 
   setSeason(season) {
@@ -648,5 +661,24 @@ export class Ambience {
   toggle() {
     this.on ? this.stop() : this.start();
     return this.on;
+  }
+
+  dispose() {
+    this.disposed = true;
+    this.on = false;
+    for (const id of this.timers) clearTimeout(id);
+    this.timers.clear();
+    this.listenerAc?.abort();
+    this.listenerAc = null;
+    this.silentEl?.pause();
+    if (this.silentUrl) {
+      URL.revokeObjectURL(this.silentUrl);
+      this.silentUrl = null;
+    }
+    if (this.ctx) {
+      this.ctx.onstatechange = null;
+      safe(this.ctx.close());
+      this.ctx = null;
+    }
   }
 }

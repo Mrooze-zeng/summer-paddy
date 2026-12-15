@@ -225,15 +225,19 @@ const deckFragment = /* glsl */`
     vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
     return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y);
   }
-  float fbm(vec2 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 6; i++){ s += a * n(p); p = p * 2.03 + 11.7; a *= 0.5; } return s; }
+  float fbm4(vec2 p){ float s = 0.0, a = 0.533; for (int i = 0; i < 4; i++){ s += a * n(p); p = p * 2.03 + 11.7; a *= 0.5; } return s; }
+  float fbm3(vec2 p){ float s = 0.0, a = 0.571; for (int i = 0; i < 3; i++){ s += a * n(p); p = p * 2.03 + 11.7; a *= 0.5; } return s; }
   void main(){
+    float dist = length(vWorld.xz - cameraPosition.xz);
+    if (dist > 900.0 || uCover <= 0.005) discard;
     vec2 p = vWorld.xz * 0.0045 + vec2(uTime * 0.006, uTime * 0.002) * uWind;
-    float base = fbm(p);
-    float detail = fbm(p * 3.1 + 7.0);
+    float base = fbm4(p);
+    float detail = fbm3(p * 3.1 + 7.0);
     float d = base * 0.78 + detail * 0.32;
     // 覆盖度越高，阈值越低，云越连成片
     float th = mix(0.95, 0.18, uCover);
     float dens = smoothstep(th, th + 0.28, d);
+    if (dens <= 0.002) discard;
     // 厚的地方是灰暗的云底，薄的边缘透光偏亮
     vec3 col = mix(uLit, uShade, clamp(smoothstep(0.25, 0.95, dens) * 0.85 + uDark * 0.35, 0.0, 1.0));
     col *= 1.0 - uDark * 0.35 * smoothstep(0.5, 1.0, detail);
@@ -241,7 +245,6 @@ const deckFragment = /* glsl */`
     vec3 deckDirDiff = vWorld - cameraPosition;
     vec3 dir = deckDirDiff / max(length(deckDirDiff), 1e-4);
     vec3 sky = mix(uHorizon, uMid, smoothstep(0.0, 0.18, dir.y));
-    float dist = length(vWorld.xz - cameraPosition.xz);
     col = mix(col, sky, smoothstep(250.0, 820.0, dist) * 0.75);
     float alpha = dens * smoothstep(900.0, 520.0, dist) * clamp(uCover * 4.0, 0.0, 1.0);
     gl_FragColor = vec4(col, alpha * 0.96);
@@ -263,16 +266,20 @@ export function CloudDeck() {
     vertexShader: 'varying vec3 vWorld; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
     fragmentShader: deckFragment,
   }), []);
+  useEffect(() => () => material.dispose(), [material]);
   const windTime = useRef(0);
-  useFrame(({ camera }, dt) => {
+  useFrame(({ camera }, rawDt) => {
     const w = WEATHER.p;
+    const vis = w.deck > 0.01;
+    if (mesh.current) mesh.current.visible = vis;
+    if (!vis) return;
+    const dt = Math.min(rawDt, 0.1);
     const u = material.uniforms;
     windTime.current += dt * WU.wind.value;     // 云层飘动速度跟着风
     u.uTime.value = windTime.current;
     u.uWind.value = 1;
     u.uCover.value = w.deck;
     u.uDark.value = w.cloudDark;
-    mesh.current.visible = w.deck > 0.01;
     mesh.current.position.set(camera.position.x, w.deckH, camera.position.z);   // 始终罩在头顶
   });
   return (
@@ -352,16 +359,25 @@ export function Cirrus({ count = 10 }) {
       };
     });
   }, [count]);
+  const meshRefs = useRef([]);
   useEffect(() => () => wisps.forEach((w) => w.material.dispose()), [wisps]);
-  useFrame(({ clock }) => wisps.forEach((w) => {
-    const u = w.material.uniforms;
-    u.uTime.value = clock.elapsedTime;
-    u.uCover.value = TOD.streakCover;
-    // 前 5 片卷云常驻（至少半透明），其余只在霞光 / 阴雨时出现
-    u.uAlpha.value = w.always ? Math.max(0.45, TOD.streakAlpha) : TOD.streakAlpha;
-  }));
-  return wisps.map((w) => (
-    <mesh key={w.key} position={w.pos} rotation={[-Math.PI / 2, 0, w.rotZ]} material={w.material} renderOrder={-0.5}>
+  useFrame(({ clock }) => {
+    const arr = meshRefs.current;
+    for (let i = 0; i < wisps.length; i++) {
+      const w = wisps[i];
+      const alpha = w.always ? Math.max(0.45, TOD.streakAlpha) : TOD.streakAlpha;
+      const vis = alpha > 0.005;
+      const m = arr[i];
+      if (m) m.visible = vis;
+      if (!vis) continue;
+      const u = w.material.uniforms;
+      u.uTime.value = clock.elapsedTime;
+      u.uCover.value = TOD.streakCover;
+      u.uAlpha.value = alpha;
+    }
+  });
+  return wisps.map((w, i) => (
+    <mesh key={w.key} ref={(el) => { meshRefs.current[i] = el; }} position={w.pos} rotation={[-Math.PI / 2, 0, w.rotZ]} material={w.material} renderOrder={-0.5}>
       <planeGeometry args={[w.size[0], w.size[1]]} />
     </mesh>
   ));

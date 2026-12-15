@@ -1,11 +1,10 @@
 """Blender 5.x 无头建模公共工具与 .bin 二进制模型打包导出器（SPBIN001）。"""
 import json
-import math
 import pathlib
 import struct
 import zlib
 import bpy
-from mathutils import Matrix
+from mathutils import Matrix, Quaternion
 
 PROJECT_DIR = pathlib.Path(__file__).resolve().parent.parent.parent
 ASSETS_DIR = PROJECT_DIR / "assets"
@@ -279,7 +278,20 @@ def _extract_armature(arm, payload):
                 times_desc = _pack_floats(payload, times, 1)
 
                 arm.animation_data.action = act
-                samples = {pb.name: {"pos": [], "quat": [], "scl": [], "prev_q": None} for pb in pbones}
+                samples = {
+                    pb.name: {
+                        "pos": [],
+                        "quat": [],
+                        "scl": [],
+                        "prev_q": Quaternion((
+                            bones[b_idx]["quaternion"][3],
+                            bones[b_idx]["quaternion"][0],
+                            bones[b_idx]["quaternion"][1],
+                            bones[b_idx]["quaternion"][2],
+                        )),
+                    }
+                    for b_idx, pb in enumerate(pbones)
+                }
                 for f in frames:
                     bpy.context.scene.frame_set(f)
                     bpy.context.view_layer.update()

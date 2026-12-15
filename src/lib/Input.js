@@ -7,30 +7,39 @@ export class Input {
     this.dist = 5.6;     // 相机距离：贴近主角的 Summer Afternoon 构图
     this.jumpQueued = false;
     this.stick = { x: 0, y: 0 };
+    this._axis = [0, 0];
     this.ac = new AbortController();
     const signal = this.ac.signal;
     const on = (target, type, fn, opts = {}) => target.addEventListener(type, fn, { ...opts, signal });
 
+    let drag = false, dragX = 0, dragY = 0;
+
     on(window, 'keydown', (e) => {
+      const tag = e.target?.tagName;
+      if (tag === 'INPUT' || tag === 'BUTTON' || tag === 'SELECT' || tag === 'TEXTAREA') return;
       this.keys.add(e.code);
-      if (e.code === 'Space') { this.jumpQueued = true; e.preventDefault(); }
+      if (e.code === 'Space') {
+        if (!e.repeat) this.jumpQueued = true;
+        e.preventDefault();
+      }
     });
     on(window, 'keyup', (e) => this.keys.delete(e.code));
-    on(window, 'blur', () => this.keys.clear());
+    on(window, 'blur', () => { this.keys.clear(); drag = false; });
 
     // 鼠标拖动旋转视角，右键跳跃，滚轮缩放
-    let drag = null;
     on(dom, 'pointerdown', (e) => {
       if (e.pointerType === 'touch') return;
       if (e.button === 2) { this.jumpQueued = true; return; }
-      drag = { x: e.clientX, y: e.clientY };
+      drag = true; dragX = e.clientX; dragY = e.clientY;
     });
     on(window, 'pointermove', (e) => {
       if (!drag) return;
-      this.rotate(e.clientX - drag.x, e.clientY - drag.y);
-      drag = { x: e.clientX, y: e.clientY };
+      this.rotate(e.clientX - dragX, e.clientY - dragY);
+      dragX = e.clientX; dragY = e.clientY;
     });
-    on(window, 'pointerup', () => (drag = null));
+    const endDrag = () => { drag = false; };
+    on(window, 'pointerup', endDrag);
+    on(window, 'pointercancel', endDrag);
     on(dom, 'contextmenu', (e) => e.preventDefault());
     on(dom, 'wheel', (e) => {
       this.dist = Math.min(16, Math.max(3.5, this.dist * (1 + Math.sign(e.deltaY) * 0.08)));
@@ -50,7 +59,9 @@ export class Input {
     const stickEl = document.getElementById('stick');
     const knob = document.getElementById('knob');
     const jumpBtn = document.getElementById('jump');
-    let stickId = null, camId = null, origin = null, last = null;
+    if (!stickEl || !knob || !jumpBtn) return;
+    let stickId = null, camId = null;
+    let originX = 0, originY = 0, lastX = 0, lastY = 0;
     const R = 50;
 
     on(dom, 'touchstart', (e) => {
@@ -58,13 +69,13 @@ export class Input {
       for (const t of e.changedTouches) {
         if (t.clientX < innerWidth / 2 && stickId === null) {
           stickId = t.identifier;
-          origin = { x: t.clientX, y: t.clientY };
-          stickEl.style.left = `${origin.x - 60}px`;
-          stickEl.style.top = `${origin.y - 60}px`;
+          originX = t.clientX; originY = t.clientY;
+          stickEl.style.left = `${originX - 60}px`;
+          stickEl.style.top = `${originY - 60}px`;
           stickEl.classList.add('on');
         } else if (camId === null) {
           camId = t.identifier;
-          last = { x: t.clientX, y: t.clientY };
+          lastX = t.clientX; lastY = t.clientY;
         }
       }
       e.preventDefault();
@@ -73,14 +84,14 @@ export class Input {
     on(dom, 'touchmove', (e) => {
       for (const t of e.changedTouches) {
         if (t.identifier === stickId) {
-          let dx = t.clientX - origin.x, dy = t.clientY - origin.y;
+          let dx = t.clientX - originX, dy = t.clientY - originY;
           const l = Math.hypot(dx, dy);
           if (l > R) { dx *= R / l; dy *= R / l; }
           knob.style.transform = `translate(${dx}px, ${dy}px)`;
           this.stick.x = dx / R; this.stick.y = -dy / R;
         } else if (t.identifier === camId) {
-          this.rotate((t.clientX - last.x) * 1.4, (t.clientY - last.y) * 1.4);
-          last = { x: t.clientX, y: t.clientY };
+          this.rotate((t.clientX - lastX) * 1.4, (t.clientY - lastY) * 1.4);
+          lastX = t.clientX; lastY = t.clientY;
         }
       }
       e.preventDefault();
@@ -100,7 +111,7 @@ export class Input {
     on(jumpBtn, 'touchstart', (e) => { this.jumpQueued = true; e.preventDefault(); }, { passive: false });
   }
 
-  // 返回 [右, 前] 方向输入，长度 ≤ 1
+  // 返回复用的 [右, 前] 方向输入数组，长度 ≤ 1
   axis() {
     const k = this.keys;
     let x = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
@@ -108,7 +119,9 @@ export class Input {
     x += this.stick.x; y += this.stick.y;
     const l = Math.hypot(x, y);
     if (l > 1) { x /= l; y /= l; }
-    return [x, y];
+    this._axis[0] = x;
+    this._axis[1] = y;
+    return this._axis;
   }
   get running() { return this.keys.has('ShiftLeft') || this.keys.has('ShiftRight'); }
   consumeJump() { const j = this.jumpQueued; this.jumpQueued = false; return j; }

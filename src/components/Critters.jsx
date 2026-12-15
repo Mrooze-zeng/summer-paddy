@@ -37,14 +37,18 @@ export function Dragonflies({ count = 26 }) {
 
   useFrame(({ clock }) => {
     if (!pack || !bodies.current || !wings.current) return;
-    const t = clock.elapsedTime, { m, w, q, e, s, p, zero } = tmp;
     const shown = SEASON.dragonflies * (1 - Math.min(1, WEATHER.p.rain * 2)) * (1 - TOD.night);
-    flies.forEach((u, i) => {
-      if (i / flies.length >= shown) {
-        bodies.current.setMatrixAt(i, zero);
-        for (let k = 0; k < 4; k++) wings.current.setMatrixAt(i * 4 + k, zero);
-        return;
-      }
+    const visibleCount = Math.min(flies.length, Math.max(0, Math.ceil(shown * flies.length)));
+    bodies.current.count = visibleCount;
+    wings.current.count = visibleCount * 4;
+    const vis = visibleCount > 0;
+    bodies.current.visible = vis;
+    wings.current.visible = vis;
+    if (!vis) return;
+
+    const t = clock.elapsedTime, { m, w, q, e, s, p } = tmp;
+    for (let i = 0; i < visibleCount; i++) {
+      const u = flies[i];
       const tt = t * u.sp + u.ph;
       const jerk = tt + Math.sin(tt * 2.3) * 0.35;
       p.set(u.cx + Math.cos(jerk) * u.r + Math.sin(jerk * 1.7) * 1.2, u.hgt + Math.sin(tt * 3.1) * 0.25, u.cz + Math.sin(jerk * 0.8) * u.r);
@@ -54,11 +58,12 @@ export function Dragonflies({ count = 26 }) {
       m.compose(p, q.setFromEuler(e.set(0, u.yaw, 0)), s.set(1, 1, 1));
       bodies.current.setMatrixAt(i, m);
       const flap = Math.sin(t * 60 + u.ph) * 0.5;
-      WING_POSE.forEach(([side, z], k) => {
-        w.compose(p.set(0, 0, z), q.setFromEuler(e.set(0, 0, (k % 2 ? -1 : 1) * flap)), s.set(side, 1, 1));
+      for (let k = 0; k < 4; k++) {
+        const side = WING_POSE[k][0], wz = WING_POSE[k][1];
+        w.compose(p.set(0, 0, wz), q.setFromEuler(e.set(0, 0, (k % 2 ? -1 : 1) * flap)), s.set(side, 1, 1));
         wings.current.setMatrixAt(i * 4 + k, w.premultiply(m));
-      });
-    });
+      }
+    }
     bodies.current.instanceMatrix.needsUpdate = true;
     wings.current.instanceMatrix.needsUpdate = true;
   });
@@ -100,14 +105,20 @@ export function Butterflies({ count = 16 }) {
     if (!pack || !ref.current) return;
     const c = new THREE.Color();
     flies.forEach((f, i) => { ref.current.setColorAt(i * 2, c.set(f.color)); ref.current.setColorAt(i * 2 + 1, c); });
-    ref.current.instanceColor.needsUpdate = true;
+    if (ref.current.instanceColor) ref.current.instanceColor.needsUpdate = true;
   }, [flies, pack]);
   useFrame(({ clock }) => {
     if (!pack || !ref.current) return;
-    const t = clock.elapsedTime, { m, w, q, e, s, p, zero } = tmp;
     const shown = SEASON.butterflies * (1 - Math.min(1, WEATHER.p.rain * 2)) * (1 - TOD.night);
-    flies.forEach((u, i) => {
-      if (i / flies.length >= shown) { ref.current.setMatrixAt(i * 2, zero); ref.current.setMatrixAt(i * 2 + 1, zero); return; }
+    const visibleCount = Math.min(flies.length, Math.max(0, Math.ceil(shown * flies.length)));
+    ref.current.count = visibleCount * 2;
+    const vis = visibleCount > 0;
+    ref.current.visible = vis;
+    if (!vis) return;
+
+    const t = clock.elapsedTime, { m, w, q, e, s, p } = tmp;
+    for (let i = 0; i < visibleCount; i++) {
+      const u = flies[i];
       const tt = t * u.sp + u.ph;
       const a = Math.sin(tt) * u.span;
       const wob = Math.sin(tt * 3.7) * 0.6 + Math.sin(tt * 1.9) * 0.4;
@@ -119,11 +130,11 @@ export function Butterflies({ count = 16 }) {
       u.px = x; u.pz = z;
       m.compose(p, q.setFromEuler(e.set(0, u.yaw || 0, 0)), s.set(1, 1, 1));
       const flap = Math.sin(t * 22 + u.ph) * 1.1;
-      for (const side of [1, -1]) {
-        w.compose(p.set(0, 0, 0), q.setFromEuler(e.set(0, 0, flap * side)), s.set(side, 1, 1));
-        ref.current.setMatrixAt(i * 2 + (side > 0 ? 0 : 1), w.premultiply(m));
-      }
-    });
+      w.compose(p.set(0, 0, 0), q.setFromEuler(e.set(0, 0, flap)), s.set(1, 1, 1));
+      ref.current.setMatrixAt(i * 2, w.premultiply(m));
+      w.compose(p.set(0, 0, 0), q.setFromEuler(e.set(0, 0, -flap)), s.set(-1, 1, 1));
+      ref.current.setMatrixAt(i * 2 + 1, w.premultiply(m));
+    }
     ref.current.instanceMatrix.needsUpdate = true;
   });
 

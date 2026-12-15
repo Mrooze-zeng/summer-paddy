@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { mulberry } from '../lib/palette.js';
@@ -59,16 +59,24 @@ export function Rain({ count = 5000, box = 44, height = 20 }) {
     return { geometry, material };
   }, [count, box, height]);
 
+  useEffect(() => () => {
+    geometry.dispose();
+    material.dispose();
+  }, [geometry, material]);
+
   const mesh = useRef();
-  const centerY = useRef(heightAt(store.player.pos.x, store.player.pos.z));
+  const centerY = useRef(null);
   useFrame(({ clock }, rawDt) => {
-    // 冬天不下雨，降水交给雪花粒子
+    // 冬天不下雨，降水交给雪花粒子；无雨时直接早退跳过地形查询与 uniform 更新
+    const rain = SEASON.current === 'winter' ? 0 : WEATHER.p.rain;
+    const vis = rain > 0.01;
+    if (mesh.current) mesh.current.visible = vis;
+    if (!vis) return;
     const dt = Math.min(rawDt, 0.1);
     const p = store.player.pos;
     const groundY = heightAt(p.x, p.z);
-    centerY.current += (groundY - centerY.current) * Math.min(1, dt * 3);
-    const rain = SEASON.current === 'winter' ? 0 : WEATHER.p.rain;
-    mesh.current.visible = rain > 0.01;
+    if (centerY.current === null) centerY.current = groundY;
+    else centerY.current += (groundY - centerY.current) * Math.min(1, dt * 3);
     const u = material.uniforms;
     u.uTime.value = clock.elapsedTime;
     u.uRain.value = rain;
@@ -110,6 +118,10 @@ export function Lightning() {
   const line = useRef();
   const lastSeed = useRef(-1);
   const material = useMemo(() => new THREE.LineBasicMaterial({ color: new THREE.Color('#eef2ff').multiplyScalar(4), transparent: true, fog: false }), []);
+  useEffect(() => () => {
+    line.current?.geometry?.dispose();
+    material.dispose();
+  }, [material]);
   useFrame(() => {
     const b = WEATHER.bolt;
     if (b.seed !== lastSeed.current) {

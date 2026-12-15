@@ -31,20 +31,25 @@ let assetPromise = null;
 let cachedAsset = null;
 function loadCharacterAsset() {
   if (assetPromise) return assetPromise;
-  assetPromise = loadCharacterBin('models/character.bin').then((binAsset) => {
-    cachedAsset = {
-      instantiate: binAsset.instantiate,
-      animations: binAsset.animations,
-      rampTex: getRampTexture(),
-    };
-    return cachedAsset;
-  });
+  assetPromise = loadCharacterBin('models/character.bin')
+    .then((binAsset) => {
+      cachedAsset = {
+        instantiate: binAsset.instantiate,
+        animations: binAsset.animations,
+        rampTex: getRampTexture(),
+      };
+      return cachedAsset;
+    })
+    .catch((err) => {
+      assetPromise = null;
+      throw err;
+    });
   return assetPromise;
 }
 
 if (typeof window !== 'undefined') loadCharacterAsset().catch(() => {});
 
-function createKidMaterial(rampTex, isScarf = false) {
+function createKidMaterial(rampTex) {
   const mat = new THREE.MeshToonMaterial({ color: '#ffffff' });
   const extra = {
     tRamp: { value: rampTex },
@@ -54,7 +59,6 @@ function createKidMaterial(rampTex, isScarf = false) {
     uBottomCol: { value: new THREE.Color('#699265') },
     uAccentCol: { value: new THREE.Color('#3c6f6a') },
     uUseRampShirt: { value: 1 },
-    uIsScarf: { value: isScarf ? 1 : 0 },
     uNight: { value: 0 },
     uDim: { value: 1 },
   };
@@ -84,7 +88,6 @@ function createKidMaterial(rampTex, isScarf = false) {
         uniform vec3 uBottomCol;
         uniform vec3 uAccentCol;
         uniform float uUseRampShirt;
-        uniform float uIsScarf;
         uniform float uNight;
         uniform float uDim;
         varying vec2 vColorInfo;
@@ -126,7 +129,7 @@ function createKidMaterial(rampTex, isScarf = false) {
         outgoingLight = rampCol * envTint * uDim;
         #include <opaque_fragment>`);
   };
-  mat.customProgramCacheKey = () => (isScarf ? 'blenderKidScarf' : 'blenderKidMain');
+  mat.customProgramCacheKey = () => 'blenderKid';
   return mat;
 }
 
@@ -148,7 +151,8 @@ function applyKidSeasonStyle(rig, season) {
   su.uUseRampShirt.value = st.useRampShirt;
 }
 
-export const Character = forwardRef(function Character({ season = 'summer', ...props }, ref) {
+const expLerp = (dt, rate) => 1 - Math.exp(-dt * rate);
+const crossedPhase = (a, b, target) => (a <= b ? a < target && b >= target : a < target || b >= target);
   const [asset, setAsset] = useState(() => cachedAsset);
   const groupRef = useRef();
 
@@ -161,9 +165,9 @@ export const Character = forwardRef(function Character({ season = 'summer', ...p
 
   const rig = useMemo(() => {
     if (!asset) return null;
-    const { root, meshes } = asset.instantiate();
-    const mainMat = createKidMaterial(asset.rampTex, false);
-    const scarfMat = createKidMaterial(asset.rampTex, true);
+    const { root, meshes, skeleton } = asset.instantiate();
+    const mainMat = createKidMaterial(asset.rampTex);
+    const scarfMat = createKidMaterial(asset.rampTex);
 
     meshes.forEach((obj, key) => {
       obj.material = key === 'outfit_scarf' ? scarfMat : mainMat;
@@ -186,15 +190,18 @@ export const Character = forwardRef(function Character({ season = 'summer', ...p
     if (actions.idle) actions.idle.setEffectiveWeight(1);
     mixer.update(0);
 
-    const r = { root, mainMat, scarfMat, meshes, mixer, actions };
+    const r = { root, skeleton, mainMat, scarfMat, meshes, mixer, actions };
     applyKidSeasonStyle(r, season);
     return r;
   }, [asset]);
 
   useEffect(() => () => {
-    rig?.mixer.stopAllAction();
-    rig?.mainMat.dispose();
-    rig?.scarfMat.dispose();
+    if (!rig) return;
+    rig.mixer.stopAllAction();
+    rig.mixer.uncacheRoot(rig.root);
+    rig.skeleton?.dispose();
+    rig.mainMat.dispose();
+    rig.scarfMat.dispose();
   }, [rig]);
 
   // 季节切换时同步显隐与服装颜色
@@ -210,10 +217,9 @@ export const Character = forwardRef(function Character({ season = 'summer', ...p
   });
 
   useImperativeHandle(ref, () => ({
-    animate(dt, { speed, airborne, wading, vy = 0, turn = 0, frantic = false }) {
-      if (!rig) return null;
+    animate(dt, speed, airborne, wading, vy = 0, turn = 0, frantic = false) {
+      if (!rig) return false;
       const s = animState.current;
-      const k = (rate) => 1 - Math.exp(-dt * rate);
 
       const dim = 1 - WEATHER.p.overcast * 0.22 - WEATHER.wet * 0.08;
       rig.mainMat.userData.kidUniforms.uNight.value = TOD.night;
@@ -265,15 +271,14 @@ export const Character = forwardRef(function Character({ season = 'summer', ...p
       const targetBored = !moving && !airborne && s.idleAction === 'bored' ? 1 : 0;
       const targetStretch = !moving && !airborne && s.idleAction === 'stretch' ? 1 : 0;
 
-      const airTotalPrev = s.airW + s.fallW;
-      s.airW += (targetAir - s.airW) * k(airborne ? 14 : 11);
-      s.fallW += (targetFall - s.fallW) * k(airborne ? 10 : 12);
+      s.airW += (targetAir - s.airW) * expLerp(dt, airborne ? 14 : 11);
+      s.fallW += (targetFall - s.fallW) * expLerp(dt, airborne ? 10 : 12);
       const airMix = THREE.MathUtils.clamp(s.airW + s.fallW, 0, 1);
-      s.runW += (targetRun * (1 - airMix) - s.runW) * k(11);
-      s.boredW += (targetBored * (1 - airMix) - s.boredW) * k(8);
-      s.stretchW += (targetStretch * (1 - airMix) - s.stretchW) * k(8);
+      const k11 = expLerp(dt, 11), k8 = expLerp(dt, 8);
+      s.runW += (targetRun * (1 - airMix) - s.runW) * k11;
+      s.boredW += (targetBored * (1 - airMix) - s.boredW) * k8;
+      s.stretchW += (targetStretch * (1 - airMix) - s.stretchW) * k8;
       s.idleW = Math.max(0, 1 - airMix - s.runW - s.boredW - s.stretchW);
-      void airTotalPrev;
 
       rig.actions.idle?.setEffectiveWeight(s.idleW);
       rig.actions.run?.setEffectiveWeight(s.runW);
@@ -291,8 +296,7 @@ export const Character = forwardRef(function Character({ season = 'summer', ...p
         const dur = rig.actions.run.getClip().duration || 0.75;
         const phase = (rig.actions.run.time % dur) / dur;
         const p0 = s.prevRunPhase;
-        const crossed = (a, b, target) => (a <= b ? a < target && b >= target : a < target || b >= target);
-        if (crossed(p0, phase, 0.25) || crossed(p0, phase, 0.75)) {
+        if (crossedPhase(p0, phase, 0.25) || crossedPhase(p0, phase, 0.75)) {
           footDown = true;
         }
         s.prevRunPhase = phase;
@@ -303,13 +307,13 @@ export const Character = forwardRef(function Character({ season = 'summer', ...p
 
       if (groupRef.current) {
         const targetLean = THREE.MathUtils.clamp(-turn * 0.025 * Math.min(speed / 4, 1), -0.14, 0.14);
-        s.lean += (targetLean - s.lean) * k(6.5);
+        s.lean += (targetLean - s.lean) * expLerp(dt, 6.5);
         groupRef.current.rotation.z = s.lean;
         groupRef.current.rotation.x = s.landDip * 0.55;
         rig.root.position.y = -s.landDip * 0.45;
       }
 
-      return { footDown };
+      return footDown;
     },
   }), [rig]);
 

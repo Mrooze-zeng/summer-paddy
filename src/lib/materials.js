@@ -6,9 +6,12 @@ export const TOON_GRADIENT = TOON_RAMP;
 
 const cache = new Map();
 export function toon(color, opts = {}) {
-  const key = color + JSON.stringify(opts);
+  const cKey = color?.isColor ? '#' + color.getHexString() : String(color);
+  const key = cKey + JSON.stringify(opts);
   if (!cache.has(key)) {
-    cache.set(key, new THREE.MeshToonMaterial({ color, gradientMap: TOON_GRADIENT, ...opts }));
+    const m = new THREE.MeshToonMaterial({ color, gradientMap: TOON_GRADIENT, ...opts });
+    m.userData.sharedToon = true;
+    cache.set(key, m);
   }
   return cache.get(key);
 }
@@ -31,7 +34,7 @@ export function swaying(material, strength = 0.12, leaf = { value: 1 }) {
         // 实例化网格：用实例矩阵算世界坐标，偏移量除以实例缩放，摆幅和普通网格一致
         #ifdef USE_INSTANCING
           vec4 wp = modelMatrix * instanceMatrix * vec4(transformed, 1.0);
-          float invS = 1.0 / length(instanceMatrix[0].xyz);
+          float invS = 1.0 / max(length(instanceMatrix[0].xyz), 0.001);
         #else
           vec4 wp = modelMatrix * vec4(transformed, 1.0);
           float invS = 1.0;
@@ -87,8 +90,14 @@ const OUTLINE_FRAG = /* glsl */`
     gl_FragColor = vec4(uColor, 1.0);
     #include <colorspace_fragment>
   }`;
+const HIDDEN_OUTLINE_MAT = new THREE.MeshBasicMaterial({ visible: false });
 export function outlineFor(color, width = 0.0065) {
-  const key = color + '|' + width;
+  let outlineFactor = 0;
+  onStyleOutline((k) => { outlineFactor = k; });
+  if (outlineFactor <= 0.01) return HIDDEN_OUTLINE_MAT;
+
+  const cKey = color?.isColor ? '#' + color.getHexString() : String(color);
+  const key = cKey + '|' + width;
   if (outlineCache.has(key)) return outlineCache.get(key);
   const c = new THREE.Color(color);
   const hsl = {};

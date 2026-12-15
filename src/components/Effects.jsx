@@ -1,4 +1,4 @@
-import { forwardRef, useMemo, useRef } from 'react';
+import { forwardRef, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { TOD } from '../lib/palette.js';
 import * as THREE from 'three';
@@ -129,13 +129,32 @@ export function EffectsLite() {
 
 export function Effects() {
   const bloom = useRef();
+  const [bloomOn, setBloomOn] = useState(() => TOD.night * 0.36 + TOD.glowMix.value * 0.16 > 0.001);
+  const bloomOnRef = useRef(bloomOn);
   useFrame(() => {
-    // Summer Afternoon 日间保持无 Bloom 锐利通透，仅黄昏与夜晚火光微亮
-    if (bloom.current) bloom.current.intensity = Math.max(0.0, TOD.night * 0.36 + TOD.glowMix.value * 0.16);
+    // Summer Afternoon 日间保持无 Bloom 锐利通透（卸载 Bloom 跳过离屏 MipmapBlur Pass），仅黄昏与夜晚微亮
+    const intensity = Math.max(0.0, TOD.night * 0.36 + TOD.glowMix.value * 0.16);
+    const active = intensity > 0.001;
+    if (active !== bloomOnRef.current) {
+      bloomOnRef.current = active;
+      setBloomOn(active);
+    }
+    if (bloom.current) bloom.current.intensity = intensity;
   });
   return (
     <EffectComposer multisampling={0}>
-      {!isOff('bloom') && <Bloom ref={bloom} mipmapBlur levels={3} resolutionScale={0.5} luminanceThreshold={1.08} luminanceSmoothing={0.25} intensity={0.0} radius={0.68} />}
+      {!isOff('bloom') && bloomOn && (
+        <Bloom
+          ref={bloom}
+          mipmapBlur
+          levels={3}
+          resolutionScale={0.5}
+          luminanceThreshold={1.08}
+          luminanceSmoothing={0.25}
+          intensity={Math.max(0.0, TOD.night * 0.36 + TOD.glowMix.value * 0.16)}
+          radius={0.68}
+        />
+      )}
       <ToneMapping mode={ToneMappingMode.LINEAR} />
       <AfternoonLUT />
       <SMAA preset={SMAAPreset.LOW} />

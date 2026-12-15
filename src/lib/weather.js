@@ -32,6 +32,8 @@ const PRESETS = {
             cloudCount: 0.3,  cloudScale: 1.1,  cloudFlat: 0.6,  cloudLower: -60, tower: 0, deck: 0.6,  deckH: 70 },
 };
 
+const PRESET_KEYS = Object.keys(PRESETS.clear);
+
 export const WEATHER = {
   current: 'clear',
   auto: false,
@@ -39,6 +41,7 @@ export const WEATHER = {
   from: PRESETS.clear, to: PRESETS.clear, k: 1,
   wet: 0,                      // 地面湿度（跟随降水，变化更慢）
   flash: 0,                    // 闪电亮度（0..1，快速衰减）
+  secondFlash: 0,              // 连闪倒计时（秒，<=0 表示无）
   bolt: { seed: 0, az: 0, visible: 0 },   // 闪电形状和方位
   onThunder: null,             // 打雷回调（环境音用）
   nextStrike: 4,
@@ -93,7 +96,10 @@ export function stepWeather(dt) {
   if (WEATHER.k < 1) {
     WEATHER.k = Math.min(1, WEATHER.k + dt / 4);
     const t = WEATHER.k * WEATHER.k * (3 - 2 * WEATHER.k);
-    for (const key of Object.keys(PRESETS.clear)) WEATHER.p[key] = WEATHER.from[key] + (WEATHER.to[key] - WEATHER.from[key]) * t;
+    for (let i = 0; i < PRESET_KEYS.length; i++) {
+      const key = PRESET_KEYS[i];
+      WEATHER.p[key] = WEATHER.from[key] + (WEATHER.to[key] - WEATHER.from[key]) * t;
+    }
   }
   const p = WEATHER.p;
   // 下雨时 20 秒左右湿透，雨停后 60 秒左右变干
@@ -106,16 +112,30 @@ export function stepWeather(dt) {
   // 闪电：随机间隔，常常是连闪两下；雷声按距离延迟（冬天暴雪无闪电与雷声）
   WEATHER.flash = Math.max(0, WEATHER.flash - dt * 5);
   WEATHER.bolt.visible = Math.max(0, WEATHER.bolt.visible - dt * 4);
+  if (WEATHER.secondFlash > 0) {
+    WEATHER.secondFlash -= dt;
+    if (WEATHER.secondFlash <= 0) {
+      WEATHER.secondFlash = 0;
+      if (p.lightning > 0.5 && SEASON.current !== 'winter') {
+        WEATHER.flash = 0.8;
+        WEATHER.bolt.visible = 0.9;
+      }
+    }
+  }
   if (p.lightning > 0.5 && SEASON.current !== 'winter') {
     WEATHER.nextStrike -= dt;
     if (WEATHER.nextStrike <= 0) {
       WEATHER.nextStrike = 5 + Math.random() * 12;
       WEATHER.flash = 1;
-      WEATHER.bolt = { seed: Math.random() * 1000, az: Math.random() * Math.PI * 2, visible: 1 };
-      if (Math.random() < 0.6) setTimeout(() => { if (SEASON.current !== 'winter') { WEATHER.flash = 0.8; WEATHER.bolt.visible = 0.9; } }, 120 + Math.random() * 120);
+      WEATHER.bolt.seed = Math.random() * 1000;
+      WEATHER.bolt.az = Math.random() * Math.PI * 2;
+      WEATHER.bolt.visible = 1;
+      WEATHER.secondFlash = Math.random() < 0.6 ? 0.12 + Math.random() * 0.12 : 0;
       const delay = 0.6 + Math.random() * 2.8;
       WEATHER.onThunder?.(delay, 1.4 - delay * 0.25);
     }
+  } else {
+    WEATHER.secondFlash = 0;
   }
 }
 

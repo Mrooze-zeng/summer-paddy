@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { getRiverPath, buildRibbon, roadQuery, RIVER, ROAD } from '../lib/corridor.js';
@@ -69,14 +69,6 @@ const fragmentShader = /* glsl */`
     float foam = smoothstep(0.16, 0.02, edge) * smoothstep(0.45, 0.75, n(vec2(vUv.x * 30.0, vUv.y * 2.0 - uTime * 1.5)));
     col = mix(col, vec3(0.95, 0.93, 0.88) * (0.6 + 0.4 * shade), foam * 0.6);
 
-    // 冬天结冰：白蓝色冰面、细裂纹、斑驳的积雪，几乎不反光
-    vec2 ip = vWorld.xz;
-    float crack = smoothstep(0.035, 0.0, abs(n(ip * 0.9) - 0.5)) + smoothstep(0.03, 0.0, abs(n(ip * 2.3 + 5.0) - 0.5)) * 0.6;
-    vec3 ice = mix(vec3(0.70, 0.80, 0.88), vec3(0.88, 0.93, 0.97), n(ip * 0.25));
-    ice -= crack * 0.12;
-    ice = mix(ice, vec3(0.94, 0.95, 0.98), smoothstep(0.5, 0.72, n(ip * 0.18 + 3.0)));
-    ice *= 0.75 + 0.25 * shade;
-
     // 下雨：水面上此起彼伏的小涟漪
     if (uRain > 0.01) {
       vec2 rp = vWorld.xz * 1.6;
@@ -91,9 +83,18 @@ const fragmentShader = /* glsl */`
         col += vec3(0.55, 0.6, 0.68) * ring * 0.4 * (1.0 - uIce);
       }
     }
-    // 冬天两岸结冰，只有河心还在流
-    float frozen = uIce * smoothstep(0.62, 0.38, edge + (n(ip * 0.6) - 0.5) * 0.15);
-    col = mix(col, ice, frozen);
+    // 冬天两岸结冰，只有河心还在流（春夏秋 uIce == 0 时跳过冰面噪声）
+    float frozen = 0.0;
+    if (uIce > 0.001) {
+      vec2 ip = vWorld.xz;
+      float crack = smoothstep(0.035, 0.0, abs(n(ip * 0.9) - 0.5)) + smoothstep(0.03, 0.0, abs(n(ip * 2.3 + 5.0) - 0.5)) * 0.6;
+      vec3 ice = mix(vec3(0.70, 0.80, 0.88), vec3(0.88, 0.93, 0.97), n(ip * 0.25));
+      ice -= crack * 0.12;
+      ice = mix(ice, vec3(0.94, 0.95, 0.98), smoothstep(0.5, 0.72, n(ip * 0.18 + 3.0)));
+      ice *= 0.75 + 0.25 * shade;
+      frozen = uIce * smoothstep(0.62, 0.38, edge + (n(ip * 0.6) - 0.5) * 0.15);
+      col = mix(col, ice, frozen);
+    }
     // 中间深、两岸浅且更透明
     float alpha = mix(mix(0.45, 0.9, smoothstep(0.0, 0.4, edge)), 1.0, frozen);
     gl_FragColor = vec4(col, alpha);
@@ -128,6 +129,7 @@ export function RiverWater() {
     });
     return { geometry, material };
   }, []);
+  useEffect(() => () => { geometry.dispose(); material.dispose(); }, [geometry, material]);
   useFrame(({ clock }) => { material.uniforms.uTime.value = clock.elapsedTime; });
   return <mesh geometry={geometry} material={material} renderOrder={1} />;
 }
@@ -157,6 +159,7 @@ export function Pebbles({ max = 7000 }) {
   const pack = useModelPack('models/foliage_props.bin');
   const ref = useRef();
   const pebbleMat = useMemo(() => withSnow(new THREE.MeshLambertMaterial(), 0.8), []);
+  useEffect(() => () => pebbleMat.dispose(), [pebbleMat]);
   useLayoutEffect(() => {
     if (!pack || !ref.current) return;
     const rand = mulberry(4040);
@@ -176,7 +179,7 @@ export function Pebbles({ max = 7000 }) {
     }
     ref.current.count = n;
     ref.current.instanceMatrix.needsUpdate = true;
-    ref.current.instanceColor.needsUpdate = true;
+    if (ref.current.instanceColor) ref.current.instanceColor.needsUpdate = true;
   }, [max, pack]);
   if (!pack) return null;
   return (

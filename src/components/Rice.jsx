@@ -1,12 +1,11 @@
 import { useEffect, useMemo } from 'react';
-import { FIELD, dikeFactor, dikeDistance, heightAt, outsideField } from '../lib/world.js';
+import { FIELD, dikeT, heightAt, outsideField } from '../lib/world.js';
 import { mulberry } from '../lib/palette.js';
 import { LAYOUT } from '../lib/layout.js';
 import { corridorClearance } from '../lib/corridor.js';
 import { buildBladeCluster } from '../lib/foliage.js';
 import { buildTiles } from '../lib/chunks.js';
 import { FoliageField } from './FoliageField.jsx';
-import { SY } from '../lib/style.js';
 
 // 远处抽稀：35 米内全画，往外逐渐减到 36%（叶片在远处会加宽，覆盖面积不变）
 const keepByDistance = (d) => Math.min(1, Math.max(0.36, 1.18 - d / 135));
@@ -22,9 +21,10 @@ const RICE_LODS = () => [
 function buildRice(step) {
   const rand = mulberry(20260707);
   const offsets = [], params = [];
+  const minDikeT = 1 + 0.15 / FIELD.dike;
   for (let x = -FIELD.half + 0.5; x < FIELD.half - 0.5; x += step) {
     for (let z = -FIELD.half + 0.5; z < FIELD.half - 0.5; z += step) {
-      if (dikeDistance(x, z) < FIELD.dike + 0.15 || dikeFactor(x, z) > 0.01) continue;
+      if (dikeT(x, z) < minDikeT) continue;
       offsets.push(x + (rand() - 0.5) * 0.12, FIELD.floor + 0.02, z + (rand() - 0.5) * 0.12);
       params.push(rand() * Math.PI * 2, 0.95 + rand() * 0.4, rand());
     }
@@ -34,7 +34,7 @@ function buildRice(step) {
 
 export function Rice({ step = 0.64, onCount }) {
   const data = useMemo(() => buildRice(step), [step]);
-  useEffect(() => { onCount?.(data.total); }, [data]);
+  useEffect(() => { onCount?.(data.total); }, [data, onCount]);
   return <FoliageField name="rice" data={data} kind="rice" stiff={1} keep={keepByDistance} />;
 }
 
@@ -48,6 +48,10 @@ function buildMeadow(count) {
   const rand = mulberry(77);
   const offsets = [], params = [];
   const inner = FIELD.half + 0.5, outer = FIELD.half + 38;
+  const colliders = LAYOUT.colliders.map((c) => {
+    const r = c.r + 0.6;
+    return { x: c.x, z: c.z, r, r2: r * r };
+  });
   for (let n = 0, tries = 0; n < count && tries < count * 4; tries++) {
     // 偏向稻田边缘的分布
     const r = inner + Math.pow(rand(), 1.8) * (outer - inner);
@@ -60,7 +64,13 @@ function buildMeadow(count) {
     else { z = -r; x = t * r * 0.5; }
     if (outsideField(x, z) < 0.6) continue;
     if (corridorClearance(x, z) < 1.8) continue;            // 公路、河、卵石滩上不长草
-    if (LAYOUT.colliders.some((c) => Math.hypot(x - c.x, z - c.z) < c.r + 0.6)) continue;
+    let hit = false;
+    for (let k = 0; k < colliders.length; k++) {
+      const c = colliders[k];
+      const dx = x - c.x, dz = z - c.z;
+      if (dx > -c.r && dx < c.r && dz > -c.r && dz < c.r && dx * dx + dz * dz < c.r2) { hit = true; break; }
+    }
+    if (hit) continue;
     offsets.push(x, heightAt(x, z) - 0.03, z);
     params.push(rand() * Math.PI * 2, 0.7 + rand() * 0.9, rand());
     n++;

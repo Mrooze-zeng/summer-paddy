@@ -81,7 +81,11 @@ function fetchSpBin(relPath) {
       if (!res.ok) throw new Error(`Failed to load ${relPath}: HTTP ${res.status}`);
       return res.arrayBuffer();
     })
-    .then((buf) => parseSpBin(buf));
+    .then((buf) => parseSpBin(buf))
+    .catch((err) => {
+      binCache.delete(relPath);
+      throw err;
+    });
   binCache.set(relPath, promise);
   return promise;
 }
@@ -125,7 +129,7 @@ export function loadCharacterBin(relPath = 'models/character.bin') {
         meshMap.set(name, sm);
         root.add(sm);
       }
-      return { root, meshes: meshMap };
+      return { root, meshes: meshMap, skeleton };
     },
   }));
 }
@@ -140,7 +144,10 @@ export function preloadModelPacks() {
       loadModelPack('models/creatures.bin'),
       loadModelPack('models/foliage_props.bin'),
       loadCharacterBin('models/character.bin'),
-    ]);
+    ]).catch((err) => {
+      preloadPromise = null;
+      throw err;
+    });
   }
   return preloadPromise;
 }
@@ -149,9 +156,9 @@ export function useModelPack(relPath) {
   const [meshes, setMeshes] = useState(null);
   useEffect(() => {
     let alive = true;
-    loadModelPack(relPath).then((m) => {
-      if (alive) setMeshes(m);
-    });
+    loadModelPack(relPath)
+      .then((m) => { if (alive) setMeshes(m); })
+      .catch(() => {});
     return () => { alive = false; };
   }, [relPath]);
   return meshes;

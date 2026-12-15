@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { memo, useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { createFoliageMaterial } from '../lib/foliage.js';
 import { updateTiles, disposeTiles } from '../lib/chunks.js';
@@ -8,7 +8,7 @@ import { store } from '../store.js';
 //   data：lib/chunks.js 的 buildTiles() 结果
 //   kind / stiff：叶片着色器的季节配色和硬度
 //   keep(d)：距离 d 处保留的实例比例
-export function FoliageField({ data, kind, stiff = 1, keep, name }) {
+export const FoliageField = memo(function FoliageField({ data, kind, stiff = 1, keep, name }) {
   const camera = useThree((s) => s.camera);
   const material = useMemo(() => createFoliageMaterial({ kind, stiff }), [kind, stiff]);
   const meshes = useRef([]);
@@ -24,8 +24,15 @@ export function FoliageField({ data, kind, stiff = 1, keep, name }) {
   return (
     <group name={name}>
       {data.tiles.map((t, i) => (
-        <mesh key={i} ref={(m) => { meshes.current[i] = m; }} geometry={t.geos[0]} material={material} />
+        <mesh
+          key={i}
+          ref={(m) => {
+            meshes.current[i] = m;
+            if (m && (!m.geometry || !t.geos.includes(m.geometry))) m.geometry = t.geos[0];
+          }}
+          material={material}
+        />
       ))}
     </group>
   );
-}
+});

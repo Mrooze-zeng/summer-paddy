@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useStyle } from '../lib/style.js';
 import { useFrame } from '@react-three/fiber';
 import { SU } from '../lib/seasons.js';
@@ -66,12 +66,18 @@ function asphaltTexture() {
 }
 
 export function Road() {
-  const { geometry, material } = useMemo(() => {
+  const { geometry, material, texture } = useMemo(() => {
     const half = ROAD.half;
+    const texture = asphaltTexture();
     const geometry = buildRibbon(getRoadPath(), [-half, -half / 2, 0, half / 2, half], { yOffset: 0.04 });
-    const material = withSnow(withCloudShadow(new THREE.MeshLambertMaterial({ map: asphaltTexture() })), 0.55);
-    return { geometry, material };
+    const material = withSnow(withCloudShadow(new THREE.MeshLambertMaterial({ map: texture })), 0.55);
+    return { geometry, material, texture };
   }, []);
+  useEffect(() => () => {
+    geometry.dispose();
+    material.dispose();
+    texture.dispose();
+  }, [geometry, material, texture]);
   // 下雨时路面变深，像是湿透了
   useFrame(() => material.color.setScalar(1 - 0.38 * WEATHER.wet));
   return (
@@ -102,7 +108,7 @@ function RoadPosts() {
   const clean = useStyle() === 'painterly';
   if (!geo) return null;
   return (
-    <instancedMesh ref={ref} visible={!clean} args={[geo, POST_MAT, posts.length]} castShadow />
+    <instancedMesh ref={ref} visible={!clean} args={[geo, POST_MAT, posts.length]} />
   );
 }
 
@@ -140,13 +146,18 @@ export function Poplars() {
   const trees = LAYOUT.poplars;
   const pack = useModelPack('models/foliage_props.bin');
   const trunks = useRef(), canopy = useRef(), branches = useRef();
-  const { trunkMat, blobMat, blobCount } = useMemo(() => {
+  const { bark, trunkMat, blobMat, blobCount } = useMemo(() => {
     const bark = barkTexture();
     bark.repeat.set(1, 3);
     const trunkMat = new THREE.MeshToonMaterial({ map: bark, gradientMap: TOON_GRADIENT });
     const blobMat = swayingInstanced(new THREE.MeshToonMaterial({ gradientMap: TOON_GRADIENT }), 0.09, SU.poplarLeaf);
-    return { trunkMat, blobMat, blobCount: trees.length * 7 };
+    return { bark, trunkMat, blobMat, blobCount: trees.length * 7 };
   }, [trees]);
+  useEffect(() => () => {
+    bark.dispose();
+    trunkMat.dispose();
+    blobMat.dispose();
+  }, [bark, trunkMat, blobMat]);
 
   // 树冠颜色随季节（秋天金黄）；冬天落光叶子，只剩向上收拢的枝条
   useFrame(() => {
@@ -189,7 +200,7 @@ export function Poplars() {
     canopy.current.count = b;
     trunks.current.instanceMatrix.needsUpdate = canopy.current.instanceMatrix.needsUpdate = true;
     branches.current.instanceMatrix.needsUpdate = true;
-    canopy.current.instanceColor.needsUpdate = true;
+    if (canopy.current.instanceColor) canopy.current.instanceColor.needsUpdate = true;
   }, [trees, pack]);
 
   if (!pack) return null;
@@ -197,7 +208,7 @@ export function Poplars() {
     <>
       <instancedMesh ref={trunks} args={[pack.poplar_trunk, trunkMat, trees.length]} castShadow receiveShadow />
       <instancedMesh ref={canopy} args={[pack.poplar_blob, blobMat, blobCount]} castShadow receiveShadow />
-      <instancedMesh ref={branches} args={[pack.poplar_branch, trunkMat, trees.length * 8]} castShadow />
+      <instancedMesh ref={branches} args={[pack.poplar_branch, trunkMat, trees.length * 8]} />
     </>
   );
 }
